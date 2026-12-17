@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { LogOut, UserRound } from 'lucide-react'
-import { authenticated, bootstrap, config, signIn, signOut } from './api'
+import { authenticated, bootstrap, config, sessionMillis, signIn, signOut } from './api'
 import { allowedPath } from './model'
 import { Session, ThemeToggle, Dialog, ToastStack, type Toast } from './ui'
 import { Home } from './Home'
@@ -51,6 +51,21 @@ function App({ initialError }: { initialError?: string }) {
       window.removeEventListener('expired', expire)
     }
   }, [initialError, notify])
+
+  useEffect(() => {
+    if (!signedIn) return
+    const checkSession = () => {
+      if (!authenticated()) window.dispatchEvent(new Event('expired'))
+    }
+    const timer = window.setTimeout(checkSession, sessionMillis() + 50)
+    window.addEventListener('pageshow', checkSession)
+    document.addEventListener('visibilitychange', checkSession)
+    return () => {
+      window.clearTimeout(timer)
+      window.removeEventListener('pageshow', checkSession)
+      document.removeEventListener('visibilitychange', checkSession)
+    }
+  }, [signedIn])
 
   const demo = config.mode === 'demo'
   const [, route, id, cook] = path.split('/')

@@ -26,7 +26,7 @@ def servers(mode, *, isolated=None):
     if not vite.exists():
         raise SystemExit("Run npm ci --prefix frontend first.")
     env = os.environ.copy()
-    if mode == "local":
+    if mode == "local" and not isolated:
         for key, value in dotenv_values(ROOT / ".env", interpolate=False).items():
             if value and key in dotenv_values(ROOT / ".env.example", interpolate=False):
                 env.setdefault(key, value)
@@ -51,7 +51,9 @@ def servers(mode, *, isolated=None):
                     str(PYTHON),
                     "-m",
                     "uvicorn",
-                    "backend.api:app",
+                    "tests.browser_server:app"
+                    if mode == "local" and isolated
+                    else "backend.api:app",
                     "--host",
                     "127.0.0.1",
                     "--port",

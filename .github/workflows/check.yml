@@ -20,8 +20,8 @@ jobs:
       - run: uv sync --locked --extra media
       - run: npm ci --prefix frontend
       - run: python scripts/scan.py --history
-      - if: hashFiles('scripts/check.py') != ''
-        run: |
+      - run: uvx --from cfn-lint==1.63.0 cfn-lint infra/foundation.yaml infra/template.yaml
+      - run: |
           sudo apt-get update && sudo apt-get install -y ffmpeg
           cd frontend && npx playwright install --with-deps chromium && cd ..
           python scripts/check.py

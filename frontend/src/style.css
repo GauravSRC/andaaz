@@ -179,10 +179,16 @@ nav button[aria-current]::after { content: ""; position: absolute; bottom: 3px; 
 .card { border-radius: 18px; background: var(--panel); border: 1px solid var(--line) }
 .card-main { padding: 24px; width: 100%; text-align: left }
 .card-main h3 { padding-block: 15px }
-.search { position: relative }
+.search { position: relative; display: flex; justify-content: flex-end; width: 220px }
 .search svg { position: absolute; top: 13px; left: 14px }
 .search input { min-height: 44px; padding: 0 12px 0 40px; border-radius: 30px; max-width: 220px; margin: 0; transition: box-shadow var(--ease) }
 .search input:focus { box-shadow: 0 0 0 6px var(--soft) }
+@media (min-width: 801px) {
+  .search input { max-width: 192px; transition: max-width var(--ease), box-shadow var(--ease) }
+  .search:focus-within input { max-width: 220px }
+  .search svg { left: auto; right: 160px; transition: transform var(--ease); pointer-events: none }
+  .search:focus-within svg { transform: translateX(-28px) }
+}
 footer { border-top: 1px solid var(--line); color: var(--muted); padding: 28px 0; font-size: 14px }
 footer span:first-child { color: var(--ink); font: 560 26px var(--serif); letter-spacing: -.05em }
 

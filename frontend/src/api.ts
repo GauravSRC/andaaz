@@ -36,11 +36,18 @@ function base64url(data: Uint8Array) {
   return btoa(String.fromCharCode(...data)).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '')
 }
 
-export function authenticated() {
+export function sessionMillis() {
   const value = sessionStorage.getItem(sessionKey)
-  if (!value) return false
-  const session = JSON.parse(value)
-  return session.mode === config.mode && session.until > Date.now()
+  if (!value) return 0
+  try {
+    const { mode, until, token } = JSON.parse(value)
+    if (mode === config.mode && token && Number.isFinite(until)) return Math.max(0, until - Date.now())
+  } catch { sessionStorage.removeItem(sessionKey) }
+  return 0
+}
+
+export function authenticated() {
+  return sessionMillis() > 0
 }
 
 export async function signIn(path: string) {

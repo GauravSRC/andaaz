@@ -1,15 +1,25 @@
-# Recording guide · 2 minutes 45 seconds
+# Andaaz demo · 2 minutes 48 seconds
 
-Use a consented Hindi or Hinglish recording for the real pilot. Rehearse with the public illustration while access is pending. Its script places the tea leaves at 0:07 and describes them at 0:09. Never label those timings as a model result. Record the AWS segment only after a successful deployment. Hide account IDs, tokens, query strings, email addresses, logs and private content.
+[Open the app](https://main.d1ylxt9kkqzrh3.amplifyapp.com) · [Media provenance](media.md) · [Measured results](evaluation.md)
 
-| Time | Screen and narration |
+The screencast uses the hosted product. The public sample is a silent illustration. The private workflow processes licensed footage with added synthetic Hindi narration. The video shortens the wait and shows the real execution time. Its AWS view presents recorded SDK data from Step Functions and CloudWatch with payloads and identifiers omitted.
+
+| Time | What to look for |
 | --- | --- |
-| 0:00–0:15 | Play a winter chai demonstration. “The cook says a little ginger. Which spoonful did she mean? The tea leaves are already in the pot by the time she mentions them.” Adapt the wording to the clip. |
-| 0:15–0:35 | Show the signed-out illustration label. Open a private pilot session, preview the consented recording and show the processing notice. |
-| 0:35–0:55 | Upload and show actual workflow stages. Label any cut for processing time. Show the corresponding successful Step Functions graph and Lambda duration with identifiers obscured. Explain Cognito ownership, private S3 storage and DynamoDB revisions. |
-| 0:55–1:30 | Select a step whose narration leads or lags. Replay Speech, then Action. Say the two observed timestamps aloud. Briefly show an alignment rejection or score breakdown from a redacted export. Mention that the matcher can abstain. |
-| 1:30–1:55 | Replay an ambiguous phrase. Type the original cook's actual answer. Save the revision, reopen and show the unchanged Hindi quote. |
-| 1:55–2:20 | Switch to mobile cook mode, check an ingredient, replay the endpoint and move to the next step. Show favorites and the export menu. |
-| 2:20–2:45 | State the recording limit and risks of occlusion and ASR errors. Only quote held-out metrics with their counts. If unavailable, say that real accuracy has yet to be measured. End on the public repository and verified deployment if available. |
+| 0:00 | A winter chai pour and the problem with “a little” |
+| 0:10 | Public illustration, provenance and added Hindi voice |
+| 0:45 | Private upload, S3 sealing and processing stages |
+| 1:21 | Separate Speech and unlinked Action replay, including the milk/chai disagreement |
+| 1:39 | A demonstration note and saved revision two |
+| 1:51 | Mobile checklist, export and favorite search |
+| 2:15 | Recorded AWS execution, access checks, limitations and credits |
 
-Review the [Winter Hacks rules](https://www.wemakedevs.org/aws/winter/rules). The final video must show actual AWS use. The [event schedule](https://www.wemakedevs.org/aws/winter) lists midnight IST on December 20, 2026 as the closing time. Complete student verification and check in with the event organizer. Upload it yourself to YouTube as public or unlisted, check signed-out playback and submit through the event site.
+## Reproduce the public tour
+
+Open **View sample**, select the second step and compare Action at 0:07 with Speech at 0:09. This illustration has a scripted transcript and no audio. Select **Cook mode**, check an ingredient and advance a step. Use the local demo for an editable copy. The hosted pilot restricts uploads to invited accounts and allows only two new jobs per UTC day. Each failed upload also consumes a grant.
+
+## Submission package
+
+The local release folder contains `andaaz-demo.mp4`, `andaaz-demo.srt`, `andaaz-demo-script.md` and `youtube-title-description.txt`. Raw captures and credentials stay outside Git. The video includes open captions, synthetic English commentary and a Hindi voice excerpt. Keep attribution in the upload description.
+
+Review the [Winter Hacks rules](https://www.wemakedevs.org/aws/winter/rules) and [schedule](https://www.wemakedevs.org/aws/winter). Complete check-in and student verification. Publish the video to YouTube as public or unlisted, test the link signed out, and submit the public repository, video link and [short writeup](submission.md) once per team before the event deadline.

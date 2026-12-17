@@ -3,11 +3,13 @@ import { ArrowLeft, Check, CircleHelp, Eye, Film, Mic, Play, Save } from 'lucide
 import { api, ApiError } from './api'
 import { type Job, type Recipe, type Step, clock, quantity } from './model'
 import { ErrorBox, Loading, useApp } from './ui'
+import { Actions } from './Actions'
+import { Cook } from './Cook'
 
 type Book = { recipe: Recipe; job?: Job; url: string }
 type PlayClip = (index: number, spoken?: boolean) => void
 
-export function Detail({ id }: { id?: string; cooking: boolean }) {
+export function Detail({ id, cooking }: { id?: string; cooking: boolean }) {
   const { go } = useApp()
   const [book, setBook] = useState<Book>()
   const [error, setError] = useState('')
@@ -28,6 +30,7 @@ export function Detail({ id }: { id?: string; cooking: boolean }) {
     return () => { ignore = true }
   }, [id, refresh])
 
+  if (book && cooking && book.recipe.steps.length) return <Cook {...book} />
   return <div className="page shell">
     <button className="back" onClick={() => go(id ? '/#library' : '/')}><ArrowLeft />{id ? 'My recipes' : 'Home'}</button>
     {error ? <ErrorBox message={error} retry={() => setRefresh(n => n + 1)} /> : !book ? <Loading /> :
@@ -37,7 +40,7 @@ export function Detail({ id }: { id?: string; cooking: boolean }) {
 
 function Review({ book, setBook }: { book: Book; setBook: (book: Book) => void }) {
   const { recipe, job, url } = book
-  const { login } = useApp()
+  const { go } = useApp()
   const [active, setActive] = useState(0)
   const [tab, setTab] = useState('Recipe')
   const [mediaError, setMediaError] = useState('')
@@ -89,7 +92,8 @@ function Review({ book, setBook }: { book: Book; setBook: (book: Book) => void }
         <h1>{job?.title ?? 'Masala chai'}</h1>
         <p>{recipe.steps.length} steps · {recipe.ingredients.length} ingredients · {clock(recipe.duration)} video</p>
       </div>
-      {!job && <button className="btn secondary" onClick={() => login('/upload')}>Upload video</button>}
+      <Actions job={job} recipe={recipe} update={next => setBook({ ...book, job: next })}
+        remove={() => go('/#library')} />
     </div>
     <div className="tabs" aria-label="Recipe view">
       {['Recipe', 'Source', 'Review'].map((label, i) =>

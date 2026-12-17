@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import { AlertCircle, Check, Moon, Sun, X } from 'lucide-react'
 
@@ -21,12 +21,16 @@ export function Dialog({ title, close, children }: {
   title: string; close: () => void; children: ReactNode
 }) {
   const ref = useRef<HTMLDialogElement>(null)
-  useEffect(() => {
+  useLayoutEffect(() => {
     const el = ref.current!
+    const opener = document.activeElement as HTMLElement | null
     el.showModal()
-    return () => el.close()
+    return () => {
+      el.close()
+      opener?.focus({ preventScroll: true })
+    }
   }, [])
-  return <dialog ref={ref} aria-labelledby="dialog-title" onCancel={close}
+  return <dialog ref={ref} aria-labelledby="dialog-title" onCancel={e => { e.preventDefault(); close() }}
     onClick={e => { if (e.target === e.currentTarget) close() }}>
     <div className="dialog-inner">
       <div className="flex justify-between items-start gap-3">

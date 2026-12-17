@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ArrowUpRight, BookOpen, CirclePlay, Clapperboard, Heart, Languages, Play, Search, Upload, X } from 'lucide-react'
 import { api, config } from './api'
 import { type Job, stage } from './model'
 import { ErrorBox, Loading, useApp } from './ui'
+import { Actions } from './Actions'
 
 function Hero() {
   const { login, go } = useApp()
@@ -58,8 +59,42 @@ function Guide() {
   </section>
 }
 
+function RecipeCard({ job, update, remove }: { job: Job; update: (updated: Job) => void; remove: () => void }) {
+  const { go } = useApp()
+  const [deleted, setDeleted] = useState(false)
+  const [swipe, setSwipe] = useState(0)
+  const origin = useRef<{ x: number; y: number } | null>(null)
+  const dragged = useRef(false)
+  return <article className={'card' + (deleted ? ' removed' : '')} aria-label={job.title}
+    onTouchStart={e => {
+      dragged.current = false
+      origin.current = { x: e.touches[0].clientX, y: e.touches[0].clientY }
+    }}
+    onTouchEnd={e => {
+      const start = origin.current, last = e.changedTouches[0]
+      if (start && start.x - last.clientX > 65 && Math.abs(start.y - last.clientY) < 35) {
+        dragged.current = true
+        setSwipe(n => n + 1)
+      }
+      origin.current = null
+    }}>
+    <button className="card-main" onClick={e => {
+      if (!dragged.current || e.detail === 0) go((job.status === 'ready' ? '/recipe/' : '/job/') + job.id)
+      dragged.current = false
+    }}>
+      <span className="eyebrow">{job.language === 'hi' ? 'Hindi' : 'Hinglish'} · {stage[job.status]}</span>
+      <h3>{job.title}</h3>
+      <span>{new Date(job.created).toLocaleDateString(undefined, { dateStyle: 'medium' })}</span>
+    </button>
+    <Actions job={job} update={update} swipe={swipe} remove={() => {
+      setDeleted(true)
+      window.setTimeout(remove, matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 200)
+    }} />
+  </article>
+}
+
 function Library() {
-  const { signedIn, go, login } = useApp()
+  const { signedIn, login } = useApp()
   const [jobs, setJobs] = useState<Job[]>()
   const [error, setError] = useState('')
   const [query, setQuery] = useState('')
@@ -97,13 +132,9 @@ function Library() {
           : <><p>Start your collection with a cooking video.</p>
             <button className="link" onClick={() => login('/upload')}>Upload video</button></>}
       </div> : <div className="cards">
-        {filtered.map(job => <article key={job.id} className="card">
-          <button className="card-main" onClick={() => go((job.status === 'ready' ? '/recipe/' : '/job/') + job.id)}>
-            <span className="eyebrow">{job.language === 'hi' ? 'Hindi' : 'Hinglish'} · {stage[job.status]}</span>
-            <h3>{job.title}</h3>
-            <span>{new Date(job.created).toLocaleDateString()}</span>
-          </button>
-        </article>)}
+        {filtered.map(job => <RecipeCard key={job.id} job={job}
+          update={next => setJobs(list => list?.map(row => row.id === next.id ? next : row))}
+          remove={() => setJobs(list => list?.filter(row => row.id !== job.id))} />)}
       </div>}
   </section>
 }

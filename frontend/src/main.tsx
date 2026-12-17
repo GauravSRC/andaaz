@@ -8,6 +8,7 @@ import { Home } from './Home'
 import { Upload, Processing } from './Upload'
 import { Detail } from './Detail'
 import './style.css'
+import './recipe.css'
 
 function App({ initialError }: { initialError?: string }) {
   const [path, setPath] = useState(location.pathname)

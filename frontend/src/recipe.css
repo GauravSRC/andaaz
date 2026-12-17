@@ -1,0 +1,89 @@
+/* Library controls and keyboard-accessible disclosure */
+.tools .icon { border: 1px solid var(--line) }
+.tools .icon:hover, .tools .icon[aria-expanded=true] { border-color: var(--muted); background: var(--wash) }
+.heart[aria-pressed=true], .shelf-head .btn[aria-pressed=true] { color: var(--rust); background: var(--soft); border-color: var(--rust) }
+.heart[aria-pressed=true] svg, .shelf-head .btn[aria-pressed=true] svg { animation: heart 220ms ease-out; fill: currentColor }
+@keyframes heart { 0% { transform: scale(.7); fill-opacity: 0 } 65% { transform: scale(1.16) } }
+.menu { width: min(225px, 96vw); max-height: calc(100dvh - 16px); overflow: auto; position: fixed; z-index: 3; display: grid; padding: 7px; border-radius: 18px; border: 1px solid var(--line); background: var(--panel); box-shadow: 0 12px 32px #30180025; animation: appear var(--ease) }
+.menu button { padding-inline: 13px; font-size: 15px; display: flex; align-items: center; gap: 11px; text-align: left; min-height: 46px; border-radius: 12px }
+.menu button:hover { background: var(--wash) }
+.menu .danger { color: var(--rust) }
+@keyframes appear { from { transform: scale(.95); opacity: .4 } }
+.confirm { position: relative; isolation: isolate; overflow: hidden }
+.holding::before { content: ""; position: absolute; inset: 0; background: #60260d; transform-origin: left; animation: hold 1.2s linear; z-index: -1 }
+@keyframes hold { from { transform: scaleX(0) } }
+.card { position: relative; touch-action: pan-y; transition: border-color var(--ease) }
+.card:hover { border-color: var(--muted) }
+.card-main { min-height: 165px; padding-bottom: 27px; border-radius: inherit }
+.card-main > span:last-child { font-size: 14px; color: var(--muted) }
+.card .tools { position: absolute; bottom: 16px; right: 16px; gap: 6px }
+.card.removed { pointer-events: none; opacity: 0; transform: scale(.92); max-height: 0; transition: opacity var(--ease),transform var(--ease),max-height var(--ease) }
+
+/* Cook mode */
+.cooking { max-width: 1060px; padding-block: 30px 70px }
+.cookbar, .cook-top, .timer, .cook-controls, .checklist label { display: flex; justify-content: space-between; align-items: center; gap: 12px }
+.cook-top { margin-top: 26px; flex-wrap: wrap }
+.cook-top h1 { font-size: clamp(36px, 4vw, 51px) }
+.cooking > progress { width: 100%; max-width: none; height: 7px; border-radius: 15px; overflow: hidden; margin: 16px 0 28px; accent-color: var(--rust) }
+.cooking > progress::-webkit-progress-bar { background: var(--line) }
+.cooking > progress::-webkit-progress-value { background: var(--rust); transition: width var(--ease) }
+.timer { font-size: 18px; background: var(--soft); border-radius: 18px; padding: 10px 20px; margin-bottom: 20px; flex-wrap: wrap }
+.timer strong { font-size: 28px; font-variant-numeric: tabular-nums }
+.cook-layout { display: grid; grid-template-columns: 1.18fr 1fr; gap: 20px; align-items: start }
+.cook-step { grid-area: 1 / 1; align-self: stretch; display: flex; flex-direction: column; align-items: flex-start; gap: 22px }
+.cook-step h2 { font-size: clamp(38px, 4vw, 55px); margin-block: 15px 10px }
+.cook-step p:not(.eyebrow) { font-size: 19px; line-height: 1.45 }
+.cook-step .cue { padding-left: 15px; border-left: 3px solid var(--spice); color: var(--ink); margin-block: 18px }
+.cook-step .flag { font-size: 16px !important; font-weight: 530; margin-top: 12px }
+.cook-controls { margin-top: auto; width: 100%; gap: 8px }
+.cook-controls .btn { padding-inline: 20px }
+.cook-clip { grid-area: 1 / 2 }
+.cook-clip .link { margin-block: 5px }
+.cook-clip blockquote { font-size: 18px; line-height: 1.6 }
+.checklist { grid-column: 1 / -1 }
+.checklist label { min-height: 59px; border-bottom: 1px solid var(--line); cursor: pointer; font-size: 17px; font-weight: 500 }
+.checklist .panel-head { margin-bottom: 12px }
+.checklist label:last-child { border: none }
+.checklist label:has(:checked) { text-decoration: line-through; color: var(--muted) }
+.checklist .box { width: 23px; height: 23px; display: grid; place-items: center; border-radius: 7px; border: 1px solid var(--muted); flex: none; color: white }
+.checklist input:focus-visible + .box { outline: 3px solid var(--rust); outline-offset: 3px }
+.checklist input:checked + .box { background: var(--accent); border-color: var(--accent) }
+.checklist .box svg { width: 17px; height: 17px }
+.finished { text-align: center; display: grid; justify-items: center; gap: 24px }
+.finished svg { color: var(--rust) }
+.finished > svg { width: 48px; height: 48px }
+
+@media (max-width:800px) {
+  .cooking { padding-top: 16px; max-width: 580px }
+  .cook-layout { grid-template-columns: 1fr; gap: 14px }
+  .cook-clip { grid-area: 2 / 1 }
+  .cook-controls .btn { padding-inline: 16px; min-height: 49px }
+  .cook-top { margin-top: 12px; gap: 6px }
+  .cooking > progress { margin-bottom: 16px }
+}
+@media (max-width:460px) {
+  .dialog-inner .actions { display: grid; grid-template-columns: 1fr }
+  .cook-controls .btn { font-size: 14px; gap: 7px; padding-inline: 12px }
+  .cook-controls .btn svg { width: 17px }
+  .cook-step { gap: 16px }
+  .timer { gap: 8px; font-size: 15px; padding-inline: 12px }
+  .timer strong { font-size: 22px }
+  .timer svg { display: none }
+  .tools .btn { min-height: 46px; padding-inline: 18px; font-size: 15px }
+}
+@media (max-width:350px) {
+  .cook-controls .btn svg { display: none }
+}
+@media print {
+  :root { color-scheme: light; --ink: #111; --muted: #333; --rust: #333; --panel: white; --soft: white; --paper: white; --line: #ccc }
+  header.topbar, .skip, .source, .back, .actions, .tools, button, .tabs, .toast-stack, .evidence,
+  .corrections .link, .corrections .btn, .corrections .question label input { display: none !important }
+  .shell { width: 100%; padding: 0 }
+  .recipe-head, .review-layout, .recipe-column { display: block }
+  .recipe-head h1 { font-size: 36px }
+  .recipe-column > .panel { display: block !important; padding: 10px 0; border: none }
+  .panel h2 { font-size: 24px }
+  .panel li { padding-block: 8px; break-inside: avoid }
+  .step h3 { font-size: 20px }
+  .step blockquote { display: block; margin-top: 6px }
+}

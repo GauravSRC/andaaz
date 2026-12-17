@@ -40,6 +40,7 @@ Globals:
 Resources:
   Media:
     Type: AWS::S3::Bucket
+    DeletionPolicy: Delete
     Properties:
       BucketEncryption:
         ServerSideEncryptionConfiguration:
@@ -86,6 +87,7 @@ Resources:
             Condition: {Bool: {aws:SecureTransport: 'false'}}
   Jobs:
     Type: AWS::DynamoDB::Table
+    DeletionPolicy: Delete
     UpdateReplacePolicy: Retain
     Properties:
       BillingMode: PAY_PER_REQUEST
@@ -104,6 +106,7 @@ Resources:
       TimeToLiveSpecification: {AttributeName: expires, Enabled: true}
   Pool:
     Type: AWS::Cognito::UserPool
+    DeletionPolicy: Delete
     UpdateReplacePolicy: Retain
     Properties:
       UserPoolTier: LITE

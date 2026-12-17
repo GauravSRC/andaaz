@@ -2,6 +2,8 @@
 
 import hashlib
 import os
+import shutil
+import sys
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 from urllib.request import urlopen
@@ -20,12 +22,18 @@ def digest(path: Path) -> str:
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
-def prepare() -> Path:
+def prepare(prepared: Path | None = None) -> Path:
     root = Path(os.getenv("WHISPER_ROOT", ".andaaz/models/whisper-small"))
     root.mkdir(exist_ok=True, parents=True)
     for name, expected in HASHES.items():
         target = root / name
         if target.is_file() and digest(target) == expected:
+            continue
+        if prepared and (prepared / name).is_file():
+            local = prepared / name
+            if local.is_symlink() or digest(local) != expected:
+                raise RuntimeError(f"Invalid prepared artifact {name}")
+            shutil.copyfile(local, target)
             continue
         if os.getenv("AWS_LAMBDA_FUNCTION_NAME"):
             raise RuntimeError("Invalid weights. Rebuild the worker image.")
@@ -45,4 +53,4 @@ def prepare() -> Path:
 
 
 if __name__ == "__main__":
-    prepare()
+    prepare(Path(sys.argv[1]) if len(sys.argv) == 2 else None)

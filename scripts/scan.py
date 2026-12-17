@@ -1,4 +1,5 @@
 """Check the index, optional release history and frontend artifacts without printing secrets."""
+
 import re
 import subprocess
 import sys
@@ -25,14 +26,27 @@ def inspect(name, data):
 
 
 def main():
-    for name in git("ls-files", "-z").decode().split("\0"):
-        if name:
-            inspect(name, git("show", ":" + name))
+    entries = []
+    for line in git("ls-files", "-s", "-z").decode().split("\0"):
+        if line:
+            info, name = line.split("\t", 1)
+            entries.append((info.split()[1], name))
     if "--history" in sys.argv:
         for row in git("rev-list", "--objects", "--all").decode().splitlines():
             sha, _, name = row.partition(" ")
-            if name and git("cat-file", "-t", sha).strip() == b"blob":
-                inspect(name, git("cat-file", "blob", sha))
+            if name:
+                entries.append((sha, name))
+    data = subprocess.check_output(
+        ["git", "cat-file", "--batch"], input="".join(sha + "\n" for sha, _ in entries).encode()
+    )
+    pos = 0
+    for _, name in entries:
+        header = data.index(b"\n", pos)
+        _, kind, length = data[pos:header].split()
+        pos = header + 1
+        if kind == b"blob":
+            inspect(name, data[pos : pos + int(length)])
+        pos += int(length) + 1
     for path in Path("frontend/dist").rglob("*"):
         if path.is_file():
             data = path.read_bytes()

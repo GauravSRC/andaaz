@@ -15,7 +15,7 @@ from botocore.exceptions import ClientError
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 STAGES = ("validate", "transcribe", "frames", "speech", "vision", "match")
-TERMINAL = ("ready", "failed", "cancelled", "deleted")
+TERMINAL = ("ready", "failed", "cancelled", "deleting", "deleted")
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -54,6 +54,7 @@ class Job(Upload):
     favorite: bool = False
     version: int = 0
     seq: int = 0
+    calls: int = 0
     attempt: str = Field(default_factory=lambda: uuid4().hex)
     sealed: str | None = None
     source_hash: str | None = None

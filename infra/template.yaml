@@ -1,0 +1,399 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: Andaaz private evidence API and durable media processing
+Parameters:
+  Origin:
+    Type: String
+    AllowedPattern: 'https://main\.[a-z0-9]+\.amplifyapp\.com'
+  DomainPrefix:
+    Type: String
+    AllowedPattern: 'andaaz-d[a-z0-9]+'
+  ArtifactBucket: {Type: String}
+  ApiKeyPath: {Type: String, AllowedPattern: 'api/[0-9a-f]{64}\.zip'}
+  WorkerImage: {Type: String}
+  Model: {Type: String, AllowedPattern: 'gemini-[A-Za-z0-9.\-]+'}
+  Processing: {Type: String, Default: 'true', AllowedValues: ['true', 'false']}
+  UserDailyLimit: {Type: Number, Default: 3, MinValue: 1, MaxValue: 10}
+  GlobalDailyLimit: {Type: Number, Default: 10, MinValue: 1, MaxValue: 30}
+  MaxSeconds: {Type: Number, Default: 180, MinValue: 1, MaxValue: 180}
+  MaxBytes: {Type: Number, Default: 104857600, MinValue: 1, MaxValue: 104857600}
+  MaxFrames: {Type: Number, Default: 16, MinValue: 1, MaxValue: 32}
+  MaxModelCalls: {Type: Number, Default: 6, MinValue: 1, MaxValue: 10}
+  MaxOutputTokens: {Type: Number, Default: 4096, MinValue: 128, MaxValue: 8192}
+  MatchWindow: {Type: Number, Default: 12, MinValue: 1, MaxValue: 60}
+  ReserveWorker: {Type: String, AllowedValues: ['true', 'false'], Default: 'true'}
+Conditions:
+  Reserve: !Equals [!Ref ReserveWorker, 'true']
+Globals:
+  Function:
+    Architectures: [x86_64]
+    Environment:
+      Variables:
+        APP_MODE: cloud
+        TABLE: !Ref Jobs
+        BUCKET: !Ref Media
+        PROCESSING_ENABLED: !Ref Processing
+        USER_DAILY_LIMIT: !Ref UserDailyLimit
+        GLOBAL_DAILY_LIMIT: !Ref GlobalDailyLimit
+        MAX_SECONDS: !Ref MaxSeconds
+        MAX_BYTES: !Ref MaxBytes
+Resources:
+  Media:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault: {SSEAlgorithm: AES256}
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        IgnorePublicAcls: true
+        BlockPublicPolicy: true
+        RestrictPublicBuckets: true
+      OwnershipControls:
+        Rules: [{ObjectOwnership: BucketOwnerEnforced}]
+      CorsConfiguration:
+        CorsRules:
+          - AllowedOrigins: [!Ref Origin]
+            AllowedHeaders: ['*']
+            AllowedMethods: [POST, GET, HEAD]
+            ExposedHeaders: [ETag, Accept-Ranges, Content-Length, Content-Range]
+            MaxAge: 300
+      LifecycleConfiguration:
+        Rules:
+          - Id: ExpirePending
+            Prefix: temp/
+            Status: Enabled
+            ExpirationInDays: 1
+            AbortIncompleteMultipartUpload: {DaysAfterInitiation: 1}
+          - Id: ExpireJobs
+            Prefix: jobs/
+            Status: Enabled
+            ExpirationInDays: 30
+    UpdateReplacePolicy: Retain
+  RequireTLS:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref Media
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Deny
+            Principal: '*'
+            Action: 's3:*'
+            Resource:
+              - !GetAtt Media.Arn
+              - !Sub '${Media.Arn}/*'
+            Condition: {Bool: {aws:SecureTransport: 'false'}}
+  Jobs:
+    Type: AWS::DynamoDB::Table
+    UpdateReplacePolicy: Retain
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - {AttributeName: pk, AttributeType: S}
+        - {AttributeName: owner, AttributeType: S}
+        - {AttributeName: created, AttributeType: S}
+      KeySchema:
+        - {AttributeName: pk, KeyType: HASH}
+      GlobalSecondaryIndexes:
+        - IndexName: owner-index
+          KeySchema:
+            - {AttributeName: owner, KeyType: HASH}
+            - {AttributeName: created, KeyType: RANGE}
+          Projection: {ProjectionType: ALL}
+      TimeToLiveSpecification: {AttributeName: expires, Enabled: true}
+  Pool:
+    Type: AWS::Cognito::UserPool
+    UpdateReplacePolicy: Retain
+    Properties:
+      UserPoolTier: LITE
+      UsernameAttributes: [email]
+      UsernameConfiguration: {CaseSensitive: false}
+      AutoVerifiedAttributes: [email]
+      AdminCreateUserConfig: {AllowAdminCreateUserOnly: true}
+      AccountRecoverySetting:
+        RecoveryMechanisms: [{Name: verified_email, Priority: 1}]
+  Domain:
+    Type: AWS::Cognito::UserPoolDomain
+    Properties:
+      UserPoolId: !Ref Pool
+      Domain: !Ref DomainPrefix
+      ManagedLoginVersion: 1
+  Client:
+    Type: AWS::Cognito::UserPoolClient
+    Properties:
+      UserPoolId: !Ref Pool
+      GenerateSecret: false
+      PreventUserExistenceErrors: ENABLED
+      EnableTokenRevocation: true
+      SupportedIdentityProviders: [COGNITO]
+      AllowedOAuthFlowsUserPoolClient: true
+      AllowedOAuthFlows: [code]
+      AllowedOAuthScopes: [openid, email, profile]
+      CallbackURLs: [!Sub '${Origin}/callback']
+      LogoutURLs: [!Sub '${Origin}/']
+      ExplicitAuthFlows: [ALLOW_REFRESH_TOKEN_AUTH]
+      RefreshTokenValidity: 1
+  Http:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      CorsConfiguration:
+        AllowOrigins: [!Ref Origin]
+        AllowMethods: [GET, POST, PUT, PATCH, DELETE, OPTIONS]
+        AllowHeaders: [Authorization, Content-Type, If-Match]
+        MaxAge: 300
+      DefaultRouteSettings:
+        ThrottlingRateLimit: 10
+        ThrottlingBurstLimit: 20
+  ApiLog:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: /aws/lambda/andaaz-api
+      RetentionInDays: 14
+  WorkerLog:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: /aws/lambda/andaaz-worker
+      RetentionInDays: 14
+  ApiRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: {Service: lambda.amazonaws.com}
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: OwnedJobs
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents]
+                Resource: !GetAtt ApiLog.Arn
+              - Effect: Allow
+                Action: [dynamodb:GetItem, dynamodb:UpdateItem, dynamodb:PutItem, dynamodb:DeleteItem, dynamodb:ConditionCheckItem, dynamodb:Query]
+                Resource: [!GetAtt Jobs.Arn, !Sub '${Jobs.Arn}/index/owner-index']
+              - Effect: Allow
+                Action: [s3:GetObject, s3:PutObject, s3:DeleteObject]
+                Resource: [!Sub '${Media.Arn}/temp/*', !Sub '${Media.Arn}/jobs/*']
+              - Effect: Allow
+                Action: s3:ListBucket
+                Resource: !GetAtt Media.Arn
+                Condition: {StringLike: {s3:prefix: 'jobs/*'}}
+              - Effect: Allow
+                Action: states:StartExecution
+                Resource: !Ref Workflow
+              - Effect: Allow
+                Action: [states:StopExecution, states:DescribeExecution]
+                Resource: !Sub 'arn:${AWS::Partition}:states:${AWS::Region}:${AWS::AccountId}:execution:andaaz-processing:*'
+  Api:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: andaaz-api
+      Role: !GetAtt ApiRole.Arn
+      Runtime: python3.12
+      Handler: backend.api.handler
+      CodeUri: {Bucket: !Ref ArtifactBucket, Key: !Ref ApiKeyPath}
+      Timeout: 28
+      MemorySize: 512
+      Environment:
+        Variables:
+          FRONTEND_ORIGIN: !Ref Origin
+          STATE_MACHINE_ARN: !Ref Workflow
+          USER_POOL_ID: !Ref Pool
+          CLIENT_ID: !Ref Client
+      Events:
+        Requests:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Http
+            Path: /api/{proxy+}
+            Method: ANY
+  WorkerRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: {Service: lambda.amazonaws.com}
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: ProcessJobs
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents]
+                Resource: !GetAtt WorkerLog.Arn
+              - Effect: Allow
+                Action: [dynamodb:GetItem, dynamodb:UpdateItem, dynamodb:PutItem]
+                Resource: !GetAtt Jobs.Arn
+              - Effect: Allow
+                Action: [s3:GetObject, s3:PutObject, s3:DeleteObject]
+                Resource: !Sub '${Media.Arn}/jobs/*'
+              - Effect: Allow
+                Action: s3:ListBucket
+                Resource: !GetAtt Media.Arn
+                Condition: {StringLike: {s3:prefix: 'jobs/*'}}
+              - Effect: Allow
+                Action: ssm:GetParameter
+                Resource: !Sub 'arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/andaaz/gemini'
+  Worker:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: andaaz-worker
+      Role: !GetAtt WorkerRole.Arn
+      PackageType: Image
+      ImageUri: !Ref WorkerImage
+      Timeout: 840
+      MemorySize: 4096
+      EphemeralStorage: {Size: 2048}
+      ReservedConcurrentExecutions: !If [Reserve, 2, !Ref 'AWS::NoValue']
+      Environment:
+        Variables:
+          GEMINI_PARAMETER: /andaaz/gemini
+          GEMINI_MODEL: !Ref Model
+          WHISPER_MODEL: small
+          MAX_FRAMES: !Ref MaxFrames
+          MAX_MODEL_CALLS: !Ref MaxModelCalls
+          MAX_OUTPUT_TOKENS: !Ref MaxOutputTokens
+          MATCH_WINDOW_SECONDS: !Ref MatchWindow
+  WorkflowRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: {Service: states.amazonaws.com}
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals: {aws:SourceAccount: !Ref 'AWS::AccountId'}
+              ArnEquals:
+                aws:SourceArn: !Sub 'arn:${AWS::Partition}:states:${AWS::Region}:${AWS::AccountId}:stateMachine:andaaz-processing'
+      Policies:
+        - PolicyName: InvokeStages
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: lambda:InvokeFunction
+                Resource: !GetAtt Worker.Arn
+  Workflow:
+    Type: AWS::StepFunctions::StateMachine
+    Properties:
+      StateMachineName: andaaz-processing
+      StateMachineType: STANDARD
+      RoleArn: !GetAtt WorkflowRole.Arn
+      Definition:
+        StartAt: Validate
+        TimeoutSeconds: 7200
+        States:
+          Validate:
+            Type: Task
+            Resource: !GetAtt Worker.Arn
+            Parameters: {job_id.$: '$.job_id', attempt.$: '$.attempt', stage: validate}
+            ResultPath: null
+            TimeoutSeconds: 855
+            Retry:
+              - ErrorEquals: [Lambda.TooManyRequestsException, Lambda.ServiceException, Lambda.SdkClientException, Lambda.AWSLambdaException]
+                IntervalSeconds: 5
+                MaxAttempts: 4
+                BackoffRate: 2
+            Catch:
+              - {ErrorEquals: [States.ALL], ResultPath: null, Next: RecordFailure}
+            Next: Transcribe
+          Transcribe:
+            Type: Task
+            Resource: !GetAtt Worker.Arn
+            Parameters: {job_id.$: '$.job_id', attempt.$: '$.attempt', stage: transcribe}
+            ResultPath: null
+            TimeoutSeconds: 855
+            Retry:
+              - ErrorEquals: [Lambda.TooManyRequestsException, Lambda.ServiceException, Lambda.SdkClientException, Lambda.AWSLambdaException]
+                IntervalSeconds: 5
+                MaxAttempts: 4
+                BackoffRate: 2
+            Catch:
+              - {ErrorEquals: [States.ALL], ResultPath: null, Next: RecordFailure}
+            Next: Frames
+          Frames:
+            Type: Task
+            Resource: !GetAtt Worker.Arn
+            Parameters: {job_id.$: '$.job_id', attempt.$: '$.attempt', stage: frames}
+            ResultPath: null
+            TimeoutSeconds: 855
+            Retry:
+              - ErrorEquals: [Lambda.TooManyRequestsException, Lambda.ServiceException, Lambda.SdkClientException, Lambda.AWSLambdaException]
+                IntervalSeconds: 5
+                MaxAttempts: 4
+                BackoffRate: 2
+            Catch:
+              - {ErrorEquals: [States.ALL], ResultPath: null, Next: RecordFailure}
+            Next: Speech
+          Speech:
+            Type: Task
+            Resource: !GetAtt Worker.Arn
+            Parameters: {job_id.$: '$.job_id', attempt.$: '$.attempt', stage: speech}
+            ResultPath: null
+            TimeoutSeconds: 855
+            Retry:
+              - ErrorEquals: [Lambda.TooManyRequestsException, Lambda.ServiceException, Lambda.SdkClientException, Lambda.AWSLambdaException]
+                IntervalSeconds: 5
+                MaxAttempts: 4
+                BackoffRate: 2
+            Catch:
+              - {ErrorEquals: [States.ALL], ResultPath: null, Next: RecordFailure}
+            Next: Vision
+          Vision:
+            Type: Task
+            Resource: !GetAtt Worker.Arn
+            Parameters: {job_id.$: '$.job_id', attempt.$: '$.attempt', stage: vision}
+            ResultPath: null
+            TimeoutSeconds: 855
+            Retry:
+              - ErrorEquals: [Lambda.TooManyRequestsException, Lambda.ServiceException, Lambda.SdkClientException, Lambda.AWSLambdaException]
+                IntervalSeconds: 5
+                MaxAttempts: 4
+                BackoffRate: 2
+            Catch:
+              - {ErrorEquals: [States.ALL], ResultPath: null, Next: RecordFailure}
+            Next: Match
+          Match:
+            Type: Task
+            Resource: !GetAtt Worker.Arn
+            Parameters: {job_id.$: '$.job_id', attempt.$: '$.attempt', stage: match}
+            ResultPath: null
+            TimeoutSeconds: 855
+            Retry:
+              - ErrorEquals: [Lambda.TooManyRequestsException, Lambda.ServiceException, Lambda.SdkClientException, Lambda.AWSLambdaException]
+                IntervalSeconds: 5
+                MaxAttempts: 4
+                BackoffRate: 2
+            Catch:
+              - {ErrorEquals: [States.ALL], ResultPath: null, Next: RecordFailure}
+            End: true
+          RecordFailure:
+            Type: Task
+            Resource: !GetAtt Worker.Arn
+            Parameters: {job_id.$: '$.job_id', attempt.$: '$.attempt', stage: failed}
+            ResultPath: null
+            TimeoutSeconds: 855
+            Retry:
+              - ErrorEquals: [Lambda.TooManyRequestsException, Lambda.ServiceException, Lambda.SdkClientException, Lambda.AWSLambdaException]
+                IntervalSeconds: 5
+                MaxAttempts: 4
+                BackoffRate: 2
+            Next: Failed
+          Failed: {Type: Fail, Error: ProcessingFailed}
+Outputs:
+  ApiBase: {Value: !Sub 'https://${Http}.execute-api.${AWS::Region}.${AWS::URLSuffix}/api'}
+  CognitoDomain: {Value: !Sub 'https://${Domain}.auth.${AWS::Region}.amazoncognito.com'}
+  ClientId: {Value: !Ref Client}
+  UserPoolId: {Value: !Ref Pool}
+  MediaBucket: {Value: !Ref Media}
+  TableName: {Value: !Ref Jobs}
+  WorkflowArn: {Value: !Ref Workflow}

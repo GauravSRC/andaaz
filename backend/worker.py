@@ -1,6 +1,7 @@
 """Stateless stage runner shared between Step Functions and the local queue."""
 
 import os
+import time
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -92,7 +93,7 @@ def run(store, uid, attempt, stage):
     index = order.index(stage)
     next_status = order[index + 1] if index + 1 < len(order) else "ready"
     if job.status == "queued" and index == 0:
-        job = store.change(job, status=stage)
+        job = store.change(job, status=stage, started=time.time())
     elif job.status != stage:
         if job.status in order and order.index(job.status) > index:
             return  # A completed task was redelivered.
@@ -100,6 +101,8 @@ def run(store, uid, attempt, stage):
     with TemporaryDirectory() as folder:
         result, extra = process(store, job, stage, Path(folder))
         if stage == "match":
+            if job.started is not None:
+                result["metadata"]["processing_seconds"] = round(time.time() - job.started, 3)
             recipe = pipeline.Recipe.model_validate(result)
             if recipe.source_id != uid or recipe.version != 1:
                 raise ValueError("Invalid recipe identity")

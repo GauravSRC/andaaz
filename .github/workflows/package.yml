@@ -22,6 +22,6 @@ jobs:
           mkdir -p .andaaz/benchmark
           espeak-ng -v hi -s 125 -w .andaaz/benchmark/voice.wav 'अब थोड़ा अदरक डालें। एक चम्मच चाय पत्ती डालें। जब तक रंग गहरा हो जाए, धीमी आँच पर पकाएँ। आधा कप दूध डालें।'
           ffmpeg -v error -f lavfi -i testsrc2=size=320x240:rate=15 -i .andaaz/benchmark/voice.wav -c:v libx264 -c:a aac -shortest .andaaz/benchmark/source.mp4
-          docker run --rm --network none --cpus 2 --memory 4g --read-only --tmpfs /tmp \
+          docker run --rm -e SYNTHETIC_CI=1 --network none --cpus 2 --memory 4g --read-only --tmpfs /tmp \
             -v "$PWD/.andaaz/benchmark:/work" -v "$PWD/scripts/benchmark.py:/var/task/benchmark.py:ro" \
             --entrypoint python andaaz-worker:local benchmark.py /work

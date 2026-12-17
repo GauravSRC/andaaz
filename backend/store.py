@@ -55,6 +55,7 @@ class Job(Upload):
     version: int = 0
     seq: int = 0
     calls: int = 0
+    started: float | None = None
     attempt: str = Field(default_factory=lambda: uuid4().hex)
     sealed: str | None = None
     source_hash: str | None = None

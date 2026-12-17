@@ -54,6 +54,7 @@ def generate(
     key: str, model: str, contents: list, schema: type[Record], tokens: int
 ) -> tuple[str, str]:
     import httpx
+    import httpx2
     from google import genai
     from google.genai import types
 
@@ -84,7 +85,7 @@ def generate(
         raise PipelineError(
             "gemini_access", "Verify the Gemini key, selected model and free-tier access."
         ) from None
-    except (httpx.TransportError, TimeoutError):
+    except (httpx.TransportError, httpx2.TransportError, TimeoutError):
         raise TimeoutError from None
     except Exception:  # noqa: BLE001 - Never propagate raw SDK payloads with credentials.
         raise PipelineError(

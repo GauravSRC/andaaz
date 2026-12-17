@@ -6,10 +6,22 @@ from pathlib import Path
 
 import pytest
 
-from backend.pipeline import PipelineError, run_stage
+from backend.pipeline import PipelineError, run_stage, weights
 from backend.pipeline.media import tool
 from backend.pipeline.models import Frame
 from backend.pipeline.sampling import Candidate, select
+
+
+def test_model_preparation_fails_closed_on_bad_artifact(tmp_path, monkeypatch):
+    prepared = tmp_path / "prepared"
+    prepared.mkdir()
+    (prepared / "model.bin").write_bytes(b"not the pinned model")
+    monkeypatch.setenv("WHISPER_ROOT", str(tmp_path / "weights"))
+    with pytest.raises(RuntimeError, match="Invalid prepared artifact"):
+        weights.prepare(prepared)
+    monkeypatch.setenv("AWS_LAMBDA_FUNCTION_NAME", "test")
+    with pytest.raises(RuntimeError, match="Rebuild"):
+        weights.prepare()
 
 
 def test_uniform_and_adaptive_use_identical_budgets():

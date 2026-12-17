@@ -1,8 +1,10 @@
 """Exercise synthetic media in a scratch directory. Never print transcripts."""
 
 import json
+import os
 import sys
 import time
+import traceback
 from pathlib import Path
 
 
@@ -12,7 +14,12 @@ def benchmark(folder):
     context = {"job_id": "benchmark", "language": "hi", "mime": "video/mp4"}
     for stage in ("validate", "transcribe", "frames"):
         start = time.perf_counter()
-        result = run_stage(stage, folder, context)
+        try:
+            result = run_stage(stage, folder, context)
+        except Exception as exc:
+            if os.getenv("SYNTHETIC_CI") == "1" and exc.__context__:
+                traceback.print_exception(exc.__context__)
+            raise
         print(f"{stage} {time.perf_counter() - start:.2f}s")
         if stage == "validate":
             print(f"Input duration {result['duration']:.2f}s")

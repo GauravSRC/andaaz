@@ -94,3 +94,23 @@ def test_ffmpeg_decode_and_pts(tmp_path, monkeypatch):
     path.write_bytes(path.read_bytes()[:60])
     with pytest.raises(PipelineError):
         run_stage("validate", tmp_path, ctx)
+
+
+def test_asr_receives_pcm_without_a_second_container_decode(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    import numpy as np
+
+    from backend.pipeline import media
+
+    def transcribe(pcm, **kwargs):
+        assert pcm.dtype == np.float32 and len(pcm) == 16000
+        assert kwargs["word_timestamps"] and kwargs["language"] == "hi"
+        return [SimpleNamespace(start=0.1, end=1.0, text="chai", words=[])], None
+
+    monkeypatch.setattr(media, "model", lambda: SimpleNamespace(transcribe=transcribe))
+    monkeypatch.setattr(media, "tool", lambda *args: np.zeros(16000, dtype="<f4").tobytes())
+    result = media.transcribe(
+        tmp_path / "source.mp4", {"source_id": "a", "duration": 1.0, "format": "mov"}, "hi"
+    )
+    assert result["raw"][0]["text"] == "chai"

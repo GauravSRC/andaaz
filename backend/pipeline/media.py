@@ -114,10 +114,11 @@ def model():
 
 
 def transcribe(path: Path, info: dict, language: str) -> dict:
-    audio = path.with_suffix(".wav")
+    import numpy as np
+
     # Shift by container origin, padding a late audio track instead of moving speech earlier.
     duration = info["duration"]
-    tool(
+    pcm = tool(
         "ffmpeg",
         "-y",
         "-copyts",
@@ -131,12 +132,16 @@ def transcribe(path: Path, info: dict, language: str) -> dict:
         1,
         "-t",
         duration,
-        audio,
+        "-ar",
+        16000,
+        "-f",
+        "f32le",
+        "pipe:1",
     )
     utterances, raw = [], []
     try:
         segments, _ = model().transcribe(
-            str(audio),
+            np.frombuffer(pcm, dtype="<f4").copy(),
             language="hi",
             word_timestamps=True,
             vad_filter=True,
@@ -175,8 +180,6 @@ def transcribe(path: Path, info: dict, language: str) -> dict:
         raise PipelineError(
             "asr", "Speech processing failed. Check the pinned model and retry."
         ) from None
-    finally:
-        audio.unlink(missing_ok=True)
     if not utterances:
         raise PipelineError(
             "silence", "No usable narration was detected. Try a clip with clearer speech."

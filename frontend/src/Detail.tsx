@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { flushSync } from 'react-dom'
 import { ArrowLeft, Check, CircleHelp, Eye, Film, Mic, Play, Save } from 'lucide-react'
 import { api, ApiError } from './api'
 import { type Job, type Recipe, type Step, clock, quantity } from './model'
@@ -51,14 +52,12 @@ function Review({ book, setBook }: { book: Book; setBook: (book: Book) => void }
   const step = recipe.steps[active]
 
   function activate(next: string) {
-    setTab(next)
-    if (matchMedia('(max-width:800px)').matches) {
-      if (next !== 'Source') player.current?.pause()
-      requestAnimationFrame(() => {
-        focus.current?.scrollIntoView({ block: 'start' })
-        focus.current?.focus({ preventScroll: true })
-      })
-    }
+    if (!matchMedia('(max-width:800px)').matches) return
+    if (next !== 'Source') player.current?.pause()
+    // Apply the tab and its focus together. A delayed focus can dismiss a newly opened menu.
+    flushSync(() => setTab(next))
+    focus.current?.scrollIntoView({ block: 'start' })
+    focus.current?.focus({ preventScroll: true })
   }
 
   const play: PlayClip = (index, spoken = false) => {

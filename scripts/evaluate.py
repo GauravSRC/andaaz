@@ -76,7 +76,10 @@ def score(recipe, reviews):
                 counts["error_seconds"] += max(a - midpoint, 0, midpoint - b)
                 counts["timed"] += 1
         if r.cue_expected and r.cue_recovered is not None:
-            if r.cue_recovered and not (matched and step.cue):
+            if r.cue_recovered and not any(
+                event.id in step.evidence_ids and event.state and event.state == step.cue
+                for event in recipe.events
+            ):
                 raise ValueError("Missing visual evidence")
             counts["cue_targets"] += 1
             counts["recovered"] += int(r.cue_recovered)

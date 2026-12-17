@@ -24,3 +24,20 @@ def test_jobs_survive_reopening_and_stale_writes_fail(tmp_path, monkeypatch):
     assert not other.get(job.id)
     with pytest.raises(Conflict):
         other.change(first, status="ready")
+
+
+def test_expiry_removes_local_media_and_preserves_active_jobs(tmp_path):
+    from backend import assets
+
+    store = Store("demo", tmp_path)
+    upload = Upload(title="Chai", size=4, language="hi", mime="video/mp4", permission=True)
+    fresh = store.create("cook", upload)
+    expired = store.change(store.create("cook", upload), expires=1)
+    for job in (fresh, expired):
+        assets.put(store, assets.temp(job), b"data")
+        assets.put(store, assets.key_for(job, "match.json"), b"{}")
+    store.expire_local()
+    assert store.list("cook") == [fresh]
+    assert not (store.base / assets.key_for(expired, "")).exists()
+    assert not (store.base / assets.temp(expired)).exists()
+    assert assets.read(store, assets.temp(fresh)) == b"data"

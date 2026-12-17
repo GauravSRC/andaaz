@@ -114,7 +114,8 @@ def run(store, uid, attempt, stage):
         try:
             store.change(current, status=next_status, **extra)
         except Conflict:
-            if not store.get(uid):
+            latest = store.get(uid)
+            if not latest or latest.status in ("cancelled", "deleting"):
                 for key in keys:
                     assets.remove(store, key)
             raise

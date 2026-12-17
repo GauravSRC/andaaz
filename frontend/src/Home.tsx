@@ -103,11 +103,12 @@ function Library() {
       .catch(e => { if (!ignore) setError(e.message) })
     return () => { ignore = true }
   }, [signedIn, retry])
+  const saved = jobs?.filter(job => job.status === 'ready').length || 0
   const filtered = (jobs || []).filter(job => (!favorite || job.favorite) &&
     job.title.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))
   return <section id="library" tabIndex={-1} className="shell library">
     <div className="shelf-head">
-      <h2>My recipes {signedIn && jobs && <span className="count" key={jobs.length}>{jobs.length}</span>}</h2>
+      <h2>My recipes {signedIn && jobs && <span className="count" aria-label={saved + ' saved recipes'} key={saved}>{saved}</span>}</h2>
       {signedIn && <div className="actions">
         <label className="search"><Search size={19} /><input type="search" placeholder="Search recipes"
           aria-label="Search recipes" value={query} onChange={e => setQuery(e.target.value)} /></label>

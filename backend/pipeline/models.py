@@ -210,6 +210,19 @@ class Recipe(Evidence):
             index(self.clarifications),
             index(self.ingredients),
         )
+        for ingredient in ingredients.values():
+            quantity = ingredient.quantity
+            if not set(quantity.evidence_ids) <= (spoken.keys() | seen.keys()):
+                raise ValueError("Unknown quantity evidence")
+            if quantity.provenance == "spoken" and not any(
+                uid in spoken and quantity.wording in spoken[uid].text
+                for uid in quantity.evidence_ids
+            ):
+                raise ValueError("Unanchored quantity wording")
+            if quantity.provenance == "unresolved" and (
+                quantity.value is not None or quantity.unit
+            ):
+                raise ValueError("Unresolved quantities cannot assert a measurement")
         for q in questions.values():
             if q.step_id not in steps:
                 raise ValueError("Question missing step")
@@ -221,6 +234,15 @@ class Recipe(Evidence):
             event = seen.get(link.event_id)
             if speech is None or (link.event_id is not None and event is None):
                 raise ValueError("Unknown linked evidence")
+            if step.timer_seconds is not None:
+                from .matcher import timer
+
+                if not any(
+                    f.intent == "current"
+                    and timer(speech.text, f.duration_text) == step.timer_seconds
+                    for f in speech.facts
+                ):
+                    raise ValueError("Unsupported timer")
             expected = [speech.id] + ([event.id] if event else [])
             times = (
                 speech.start,

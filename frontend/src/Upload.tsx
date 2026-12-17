@@ -152,6 +152,7 @@ export function Upload() {
           </button>
         </>}
         <p className="small-text">Up to {config.maxSeconds} seconds · {config.maxBytes / 1048576} MiB maximum</p>
+        {!demo && <p className="small-text">Use a narrated clip up to 1080p and 60 fps. MP4 with H.264 and AAC works best. Export within 30 days, before your recording and recipe expire.</p>}
         <div className="fields">
           <label>Recipe title<input required maxLength={80} placeholder="e.g. Sunday poha" value={title}
             onChange={e => setTitle(e.target.value)} /></label>
@@ -192,14 +193,14 @@ export function Processing({ id }: { id: string }) {
         if (ignore) return
         setJob(current)
         if (current.status === 'ready') go('/recipe/' + id)
-        else if (!['failed', 'cancelled', 'uploading'].includes(current.status))
+        else if (!['failed', 'cancelled', 'uploading', 'deleting'].includes(current.status))
           timer = window.setTimeout(poll, 1500)
       } catch (e) { if (!ignore) setError((e as Error).message) }
     }
     void poll()
     return () => { ignore = true; clearTimeout(timer) }
   }, [go, id, retry])
-  const terminal = job && ['failed', 'cancelled', 'uploading'].includes(job.status)
+  const terminal = job && ['failed', 'cancelled', 'uploading', 'deleting'].includes(job.status)
   return <div className="page narrow">
     <button className="back" onClick={() => go('/#library')}><ArrowLeft />My recipes</button>
     <h1>{job?.title || 'Opening video…'}</h1>
@@ -208,6 +209,7 @@ export function Processing({ id }: { id: string }) {
         <h2 role="status">{stage[job.status]}</h2>
         {job.error && <ErrorBox message={job.error} />}
         {terminal ? <>
+          {job.status === 'deleting' && <p>Deletion is incomplete. Retry Delete from My recipes.</p>}
           {job.status === 'uploading' && <p>The upload hasn’t finished. Complete it in the original tab or start over.</p>}
           <button className="btn" onClick={() => go('/upload')}>Start another upload</button>
         </> : <>

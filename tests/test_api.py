@@ -110,6 +110,10 @@ def test_local_rejects_corrupt_and_disabled_uploads(tmp_path, monkeypatch):
         }
         for wrong in ({"permission": False}, {"mime": "image/jpeg"}, {"size": 104857601}):
             assert c.post("/api/jobs", json={**upload, **wrong}).status_code in (413, 422)
+        assert c.post("/api/jobs", json=upload).status_code == 503
+        assert not c.get("/api/jobs").json()
+        monkeypatch.setenv("GEMINI_API_KEY", "stub")
+        monkeypatch.setenv("GEMINI_FREE_TIER_VERIFIED", "true")
         path, post = create(c, b"fake")
         send(c, post, b"fake")
         c.post(path + "/finalize")

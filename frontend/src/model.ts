@@ -3,7 +3,7 @@ export interface Job {
   title: string
   language: 'hi' | 'hinglish'
   status: 'uploading' | 'queued' | 'validate' | 'transcribe' | 'frames' | 'speech' |
-    'vision' | 'match' | 'ready' | 'failed' | 'cancelled'
+    'vision' | 'match' | 'ready' | 'failed' | 'cancelled' | 'deleting'
   created: string
   favorite: boolean
   error: string | null
@@ -55,7 +55,7 @@ export const stage = {
   transcribe: 'Transcribing speech', frames: 'Selecting frames',
   speech: 'Reading instructions', vision: 'Identifying visible actions',
   match: 'Matching words to actions', ready: 'Ready', failed: 'Processing failed',
-  cancelled: 'Cancelled',
+  cancelled: 'Cancelled', deleting: 'Deletion pending',
 }
 
 export const clock = (s: number) =>

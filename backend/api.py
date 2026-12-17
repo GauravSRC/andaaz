@@ -78,6 +78,7 @@ def create_app(mode=None, root=None):
     @asynccontextmanager
     async def lifespan(app):
         if pool:
+            store.expire_local()
             for job in store.list("local-cook"):
                 if job.status not in (*TERMINAL, "uploading"):
                     pool.submit(worker.local, store, job.id, job.attempt)
@@ -150,6 +151,7 @@ def create_app(mode=None, root=None):
         if (
             not job
             or expires < time.time()
+            or not signature.isascii()
             or not secrets.compare_digest(signature, ticket(job, kind, expires))
         ):
             raise HTTPException(403, "Permission expired. Start again.")
@@ -173,6 +175,14 @@ def create_app(mode=None, root=None):
             raise HTTPException(503, "Processing is paused. Try again later.")
         if body.size > limits["max_bytes"]:
             raise HTTPException(413, "Trim or compress the video before uploading.")
+        if mode == "local" and (
+            not os.getenv("GEMINI_API_KEY")
+            or os.getenv("GEMINI_FREE_TIER_VERIFIED", "").lower() != "true"
+        ):
+            raise HTTPException(
+                503,
+                "Configure GEMINI_API_KEY and verify the free tier in .env, then restart local mode.",
+            )
         if mode == "demo" and (
             body.size != assets.SAMPLE.stat().st_size or body.mime != "video/mp4"
         ):
@@ -259,6 +269,8 @@ def create_app(mode=None, root=None):
             if state["status"] in ("FAILED", "ABORTED", "TIMED_OUT"):
                 worker.fail(store, job.id, job.attempt, worker.FAILURE)
                 job = store.get(job.id)
+                if not job:
+                    raise HTTPException(404, "Recipe not found.")
         return job.public()
 
     @app.get("/api/jobs/{uid}/media")

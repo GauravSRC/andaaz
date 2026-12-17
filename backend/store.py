@@ -46,7 +46,7 @@ class Upload(BaseModel):
 class Job(Upload):
     owner: str
     mode: Literal["demo", "local", "cloud"]
-    id: str = Field(default_factory=lambda: uuid4().hex)
+    id: str = Field(default_factory=lambda: uuid4().hex, pattern=r"^[0-9a-f]{32}$")
     created: str = Field(default_factory=lambda: datetime.now(UTC).isoformat())
     expires: int = Field(default_factory=lambda: int(time.time()) + 30 * 86400)
     status: str = "uploading"
@@ -89,6 +89,27 @@ class Store:
                     CREATE TABLE IF NOT EXISTS jobs(id TEXT PRIMARY KEY, owner TEXT, seq INTEGER, payload TEXT);
                     CREATE TABLE IF NOT EXISTS quotas(id TEXT PRIMARY KEY, used INTEGER);
                 """)
+
+    def expire_local(self):
+        """Run on local service startup, before any worker resumes."""
+        from .assets import erase, remove, temp
+
+        if self.cloud:
+            return
+        now = time.time()
+        with closing(sqlite3.connect(self.db)) as db, db:
+            for (payload,) in db.execute("SELECT payload FROM jobs").fetchall():
+                job = Job.model_validate_json(payload)
+                age = now - datetime.fromisoformat(job.created).timestamp()
+                if job.expires <= now or (job.status == "uploading" and age >= 86400):
+                    erase(self, job)
+                    db.execute("DELETE FROM jobs WHERE id=? AND seq=?", (job.id, job.seq))
+                elif age >= 86400:
+                    remove(self, temp(job))
+            db.execute(
+                "DELETE FROM quotas WHERE substr(id,-10) < ?",
+                (datetime.now(UTC).date().isoformat(),),
+            )
 
     def get(self, uid):
         if self.cloud:
@@ -169,8 +190,9 @@ class Store:
                         "Update": {
                             "TableName": self.table.name,
                             "Key": {"pk": key},
-                            "UpdateExpression": "SET expires = :ttl ADD used_count :one",
+                            "UpdateExpression": "SET #expiry = :ttl ADD used_count :one",
                             "ConditionExpression": "attribute_not_exists(used_count) OR used_count < :cap",
+                            "ExpressionAttributeNames": {"#expiry": "expires"},
                             "ExpressionAttributeValues": {
                                 ":ttl": int(time.time()) + 172800,
                                 ":one": 1,

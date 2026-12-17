@@ -7,7 +7,7 @@ test('local pipeline validates and samples a real file with offline model respon
   expect(config.mode).toBe('local')
   const errors: string[] = []
   page.on('pageerror', e => errors.push(e.name))
-  page.on('console', msg => { if (msg.type() === 'error') errors.push(msg.type()) })
+  page.on('console', msg => { if (msg.type() === 'error') errors.push(msg.text().split('\n')[0].replace(/https?:\/\/\S+/g, '[url]').slice(0,160)) })
   const button = (name: string) => page.getByRole('button', { name, exact: true })
   await page.goto('/')
   await button('Upload video').click()

@@ -11,7 +11,7 @@ test.beforeEach(async ({ page }) => {
 
 test('local demo uploads real bytes, saves an answer, cooks, exports and deletes', async ({ page }) => {
   const errors: string[] = []
-  page.on('console', msg => { if (msg.type() === 'error') errors.push(msg.type()) })
+  page.on('console', msg => { if (msg.type() === 'error') errors.push(msg.text().split('\n')[0].replace(/https?:\/\/\S+/g, '[url]').slice(0,160)) })
   const title = 'Chai ' + Date.now()
   await page.goto('/')
   await button(page, 'Upload video').click()

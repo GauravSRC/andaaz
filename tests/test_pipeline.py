@@ -83,6 +83,7 @@ def test_comparisons_share_evidence():
         ("events", "frame_ids", ["f999"]),
         ("utterances", "end", 99),
         ("steps", "start", 7),
+        ("steps", "timer_seconds", 120),
         ("steps", "evidence_ids", ["u2"]),
     ],
 )
@@ -90,4 +91,15 @@ def test_broken_evidence_is_rejected(section, key, value):
     data = sample().model_dump()
     data[section][0][key] = value
     with pytest.raises(ValueError):
+        Recipe.model_validate(data)
+
+
+def test_quantity_wording_cannot_be_invented_from_an_existing_reference():
+    data = sample().model_dump()
+    data["ingredients"][1]["quantity"]["wording"] = "200 grams"
+    with pytest.raises(ValueError, match="Unanchored quantity"):
+        Recipe.model_validate(data)
+    data = sample().model_dump()
+    data["ingredients"][0]["quantity"].update(value=100, unit="ml")
+    with pytest.raises(ValueError, match="cannot assert"):
         Recipe.model_validate(data)

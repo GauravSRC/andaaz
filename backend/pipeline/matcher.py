@@ -41,11 +41,11 @@ GROUPS = [
 ]
 NONCURRENT = re.compile(
     r"\b(?:do not|don['’]?t|never|later|next time|will|baad mein|mat|nahi|nahin|dalenge|denge)\b"
-    r"|(?:^|\s)(?:मत|नहीं|बाद में|फिर कभी)(?:\s|[।,.]|$)|(?:ेंगे|ेंगी|ऊँगा|ऊँगी)(?:\s|[।,.]|$)",
+    r"|(?:^|\s)(?:मत|नहीं|ना|बाद में|फिर कभी)(?:\s|[।,.]|$)|(?:ेंगे|ेंगी|ूँगा|ूँगी)(?:\s|[।,.]|$)",
     re.IGNORECASE,
 )
 VAGUE = re.compile(
-    r"thod|thor[ai]|itn[ai]|some|little|enough|to taste|थोड़|इतना|इतनी|स्वादानुसार", re.IGNORECASE
+    r"thod|thor[ai]|itn[ai]|some|little|enough|to taste|थोड|थोड़|इतना|इतनी|स्वादानुसार", re.IGNORECASE
 )
 DURATION = re.compile(
     r"(\d+|one|two|three|एक|दो|तीन)\s*(minutes?|mins?|seconds?|secs?|मिनट|सेकंड|सेकेंड)", re.IGNORECASE
@@ -68,7 +68,32 @@ def distance(u: Utterance, e: VisualEvent) -> float:
 
 
 def words(value: str | None) -> set[str]:
-    return {w.removesuffix("s") for w in (value or "").casefold().split()}
+    name = " ".join((value or "").casefold().split())
+    if name in {"clarified butter", "घी"}:
+        name = "ghee"
+    if name in {"chai", "चाय"}:
+        name = "tea"
+    return {w.removesuffix("s") for w in name.split()}
+
+
+CLAUSE = re.compile(r"[।,;.!?]|\s+(?:लेकिन|मगर|परंतु|but|however)\s+", re.IGNORECASE)
+CONDITION = re.compile(r"^(?:जब तक|jab tak|until)\s", re.IGNORECASE)
+
+
+def current_clause(u: Utterance, fact: Fact) -> str | None:
+    """Inspect the whole containing clause, even for a truncated provider excerpt."""
+    if fact.intent != "current" or fact.action == "unknown":
+        return None
+    if not NONCURRENT.search(u.text):
+        return u.text
+    parts = [p.strip() for p in CLAUSE.split(u.text) if p.strip()]
+    if fact.cue and CONDITION.match(fact.cue):
+        parts = [p for p in parts if p != fact.cue]
+    if fact.source_clause:
+        parts = [p for p in parts if fact.source_clause.strip(" ।,;.!?") in p]
+    if len(parts) != 1 or NONCURRENT.search(parts[0]) or CONDITION.match(parts[0]):
+        return None
+    return parts[0]
 
 
 def score(fact: Fact, event: VisualEvent, delta: float, cfg: Matcher) -> Score:
@@ -142,10 +167,8 @@ def compile_recipe(evidence: Evidence, cfg: Matcher | None = None) -> Recipe:
     matches = []
     used = set()
     for u in sorted(evidence.utterances, key=lambda item: item.start):
-        if NONCURRENT.search(u.text):
-            continue
         for fact in u.facts:
-            if fact.intent != "current" or fact.action == "unknown":
+            if not current_clause(u, fact):
                 continue
             link = align(u, fact, evidence.events, cfg)
             # One event can support distinct claims. Repeated additions of the same
@@ -172,9 +195,9 @@ def compile_recipe(evidence: Evidence, cfg: Matcher | None = None) -> Recipe:
         if fact.ingredient and (
             fact.action in GROUPS[0]
             or fact.quantity
-            or not any(x.name == fact.ingredient for x in ingredients)
+            or not any(words(x.name) == words(fact.ingredient) for x in ingredients)
         ):
-            amount = quantity(u, fact)
+            amount = quantity(u.model_copy(update={"text": current_clause(u, fact)}), fact)
             ids.append(f"i{i}")
             ingredients.append(Ingredient(id=ids[0], name=fact.ingredient, quantity=amount))
             if amount.provenance == "unresolved":
@@ -201,14 +224,20 @@ def compile_recipe(evidence: Evidence, cfg: Matcher | None = None) -> Recipe:
                 id=step_id,
                 instruction=instruction,
                 quote=u.text,
-                cue=(event.state if event else None) or fact.cue,
+                cue=fact.cue if fact.cue and fact.cue in u.text else None,
+                observed_state=event.state if event else None,
+                prohibitions=[
+                    f.source_clause
+                    for f in u.facts
+                    if f.intent == "negated" and f.source_clause and f.source_clause in u.text
+                ],
                 start=link.start,
                 end=link.end,
                 narration_start=u.start,
                 narration_end=u.end,
                 ingredient_ids=ids,
                 evidence_ids=[u.id] + ([event.id] if event else []),
-                timer_seconds=timer(u.text, fact.duration_text),
+                timer_seconds=timer(current_clause(u, fact), fact.duration_text),
             )
         )
         alignments.append(link)

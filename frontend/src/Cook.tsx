@@ -85,7 +85,9 @@ export function Cook({ recipe, job, url }: { recipe: Recipe; job?: Job; url: str
           <h2>{step.instruction}</h2>
           {recipe.ingredients.filter(i => step.ingredient_ids.includes(i.id)).map(item =>
             <p key={item.id}>{item.name} · {quantity(item)}</p>)}
-          {step.cue && <p className="cue">{step.cue}</p>}
+          {step.cue && <p className="cue">Stop condition · {step.cue}</p>}
+          {step.observed_state && <p>Observed · {step.observed_state}</p>}
+          {step.prohibitions?.map((note, i) => <p className="flag" key={i}>Avoid · {note}</p>)}
           {unresolved.map(q => <p key={q.id} className="flag">Unconfirmed · {q.question}</p>)}
         </div>
         {step.timer_seconds != null && !timer && <button className="btn secondary" onClick={() => {

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { flushSync } from 'react-dom'
 import { ArrowLeft, Check, CircleHelp, Eye, Film, Mic, Play, Save } from 'lucide-react'
 import { api, ApiError } from './api'
-import { type Job, type Recipe, type Step, clock, quantity } from './model'
+import { type Job, type Recipe, type Step, clock, quantity, techniqueHash, techniqueLabel, techniqueCredit } from './model'
 import { ErrorBox, Loading, useApp } from './ui'
 import { Actions } from './Actions'
 import { Cook } from './Cook'
@@ -43,6 +43,7 @@ function Review({ book, setBook }: { book: Book; setBook: (book: Book) => void }
   const { recipe, job, url } = book
   const { go } = useApp()
   const [active, setActive] = useState(0)
+  const [observation, setObservation] = useState<string>()
   const [tab, setTab] = useState('Recipe')
   const [mediaError, setMediaError] = useState('')
   const player = useRef<HTMLVideoElement>(null)
@@ -50,6 +51,9 @@ function Review({ book, setBook }: { book: Book; setBook: (book: Book) => void }
   const focus = useRef<HTMLDivElement>(null)
   const pending = recipe.clarifications.filter(q => !q.answer)
   const step = recipe.steps[active]
+  const linked = new Set(recipe.steps.flatMap(s => s.evidence_ids))
+  const unlinked = (recipe.events ?? []).filter(e => !linked.has(e.id) && !e.ambiguous && e.action !== 'unknown')
+  const selected = unlinked.find(e => e.id === observation)
 
   function activate(next: string) {
     if (!matchMedia('(max-width:800px)').matches) return
@@ -60,19 +64,24 @@ function Review({ book, setBook }: { book: Book; setBook: (book: Book) => void }
     focus.current?.focus({ preventScroll: true })
   }
 
-  const play: PlayClip = (index, spoken = false) => {
+  function seek(start: number, end: number | null) {
     const video = player.current!
-    const target = recipe.steps[index]
-    const start = spoken ? target.narration_start : target.start
-    const end = spoken ? target.narration_end : target.end
-    if (start == null) return
-    setActive(index)
     activate('Source')
     endAt.current = (end ?? start) > start ? end! : start + 1
     video.currentTime = start
     video.play().catch(e => {
       if (e.name !== 'AbortError') setMediaError('Couldn’t replay this clip. Refresh the video link or use the player controls.')
     })
+  }
+
+  const play: PlayClip = (index, spoken = false) => {
+    const target = recipe.steps[index]
+    const start = spoken ? target.narration_start : target.start
+    const end = spoken ? target.narration_end : target.end
+    if (start == null) return
+    setActive(index)
+    setObservation(undefined)
+    seek(start, end)
   }
   const reload = async () => {
     try {
@@ -127,6 +136,19 @@ function Review({ book, setBook }: { book: Book; setBook: (book: Book) => void }
             {recipe.alignments[active]?.rejection && <p className="small-text">{recipe.alignments[active].rejection}</p>}
           </div>
         </>}
+        {!!unlinked.length && <section className="unlinked">
+          <h3>Unlinked actions</h3>
+          <p className="small-text">Compare these frame observations with the speech. They don’t verify a step.</p>
+          <div className="evidence">{unlinked.map(e =>
+            <button key={e.id} aria-pressed={observation === e.id}
+              onClick={() => { setObservation(e.id); seek(e.start, e.end) }}>
+              <Eye />Action {clock(e.start)}
+            </button>)}</div>
+          <p aria-live="polite">{selected && <>Vision suggested <strong>{selected.action} {selected.ingredient}</strong> · unverified</>}</p>
+        </section>}
+        {!recipe.metadata.illustrative && <p className="small-text">Action times point to sampled frames. Check the surrounding video for context.</p>}
+        {recipe.metadata.source_hash === techniqueHash && <p className="small-text">{techniqueLabel}{' '}
+          <a href="https://commons.wikimedia.org/wiki/File:Making_chai_in_Kumbakonam.ogv" target="_blank" rel="noreferrer">{techniqueCredit}</a></p>}
       </aside>
       <div className="recipe-column">
         <Corrections recipe={recipe} id={job?.id} play={play} save={next => setBook({ ...book, recipe: next })} />
@@ -145,7 +167,9 @@ function Review({ book, setBook }: { book: Book; setBook: (book: Book) => void }
             <div>
               <h3>{s.instruction}</h3>
               {pending.some(q => q.step_id === s.id) && <small className="flag">Needs input</small>}
-              {s.cue && <p>{s.cue}</p>}
+              {s.cue && <p>Stop condition · {s.cue}</p>}
+              {s.observed_state && <p>Observed · {s.observed_state}</p>}
+              {s.prohibitions?.map((note, j) => <p className="flag" key={j}>Avoid · {note}</p>)}
               {s.timer_seconds && <p>Timer · {clock(s.timer_seconds)}</p>}
               <Evidence step={s} play={play} index={i} />
               <blockquote lang="hi">{s.quote}</blockquote>

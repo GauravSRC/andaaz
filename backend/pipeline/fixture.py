@@ -66,7 +66,7 @@ def chai(source_id: str = "sample") -> Evidence:
                         action=action,
                         ingredient=name,
                         quantity=amount,
-                        cue=None,
+                        cue="जब तक रंग गहरा हो जाए" if action == "simmer" else None,
                         duration_text=None,
                         intent="current",
                     )

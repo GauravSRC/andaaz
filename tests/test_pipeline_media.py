@@ -114,3 +114,23 @@ def test_asr_receives_pcm_without_a_second_container_decode(tmp_path, monkeypatc
         tmp_path / "source.mp4", {"source_id": "a", "duration": 1.0, "format": "mov"}, "hi"
     )
     assert result["raw"][0]["text"] == "chai"
+
+
+def test_long_pause_splits_replay_without_rewriting_source():
+    from types import SimpleNamespace
+
+    from backend.pipeline.media import phrases
+
+    segment = SimpleNamespace(
+        start=2.5,
+        end=10,
+        text=" गिलास में डालें। फिर मिलाएँ।",
+        words=[
+            SimpleNamespace(start=2.5, end=3, word=" गिलास में"),
+            SimpleNamespace(start=3.1, end=4, word=" डालें।"),
+            SimpleNamespace(start=8.9, end=10, word=" फिर मिलाएँ।"),
+        ],
+    )
+    assert phrases(segment) == [(2.5, 4, " गिलास में डालें।"), (8.9, 10, " फिर मिलाएँ।")]
+    segment.words.pop()
+    assert phrases(segment) == [(2.5, 10, segment.text)]

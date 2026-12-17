@@ -1,4 +1,4 @@
-import { clock, quantity, type Recipe } from './model'
+import { clock, quantity, techniqueHash, techniqueCredit, techniqueLabel, type Recipe } from './model'
 
 // Keep generated Markdown plain even when titles and answers contain HTML or links.
 function literal(value: string) {
@@ -9,6 +9,9 @@ function literal(value: string) {
 export function markdown(title: string, recipe: Recipe) {
   return [
     '# ' + literal(title),
+    ...(recipe.metadata.source_hash === techniqueHash ? [techniqueLabel, techniqueCredit,
+      'https://commons.wikimedia.org/wiki/File:Making_chai_in_Kumbakonam.ogv',
+      'https://creativecommons.org/licenses/by/2.0/'] : []),
     (recipe.metadata.illustrative ? 'Illustrated sample · ' : '') + 'Revision ' + recipe.version,
     '## Ingredients',
     ...recipe.ingredients.map(i => '- ' + literal(i.name) + ' — ' + literal(quantity(i)) +
@@ -16,7 +19,9 @@ export function markdown(title: string, recipe: Recipe) {
     '## Method',
     ...recipe.steps.flatMap((step, index) => [
       '### ' + (index + 1) + '. ' + literal(step.instruction),
-      ...(step.cue ? [literal(step.cue)] : []),
+      ...(step.cue ? ['Stop condition · ' + literal(step.cue)] : []),
+      ...(step.observed_state ? ['Observed · ' + literal(step.observed_state)] : []),
+      ...(step.prohibitions ?? []).map(note => 'Avoid · ' + literal(note)),
       ...(step.timer_seconds ? ['Timer · ' + clock(step.timer_seconds)] : []),
       'Speech ' + clock(step.narration_start!) + ' · ' +
         (step.start == null ? 'No visual match' : 'Action ' + clock(step.start)),

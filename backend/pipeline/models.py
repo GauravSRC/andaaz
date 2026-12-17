@@ -57,6 +57,7 @@ class Record(BaseModel):
 
 
 class Fact(Record):
+    source_clause: Text | None = None
     action: Action
     ingredient: Text | None
     quantity: Text | None
@@ -124,7 +125,9 @@ class Quantity(Record):
     wording: Text
     value: float | None = None
     unit: Text | None = None
-    provenance: Literal["spoken", "visible-text", "cook-confirmed", "unresolved"]
+    provenance: Literal[
+        "spoken", "visible-text", "cook-confirmed", "reviewer-provided", "unresolved"
+    ]
     evidence_ids: list[Text]
 
 
@@ -138,6 +141,8 @@ class Step(Record):
     id: Text
     instruction: str
     cue: Text | None
+    observed_state: Text | None = None
+    prohibitions: list[Text] = Field(default_factory=list)
     start: float | None
     end: float | None
     quote: str
@@ -234,6 +239,15 @@ class Recipe(Evidence):
             event = seen.get(link.event_id)
             if speech is None or (link.event_id is not None and event is None):
                 raise ValueError("Unknown linked evidence")
+            if step.cue and (
+                step.cue not in speech.text
+                or not any(f.intent == "current" and f.cue == step.cue for f in speech.facts)
+            ):
+                raise ValueError("Unanchored completion condition")
+            if step.observed_state and (not event or event.state != step.observed_state):
+                raise ValueError("Unanchored appearance")
+            if any(p not in speech.text for p in step.prohibitions):
+                raise ValueError("Unanchored prohibition")
             if step.timer_seconds is not None:
                 from .matcher import timer
 
@@ -282,7 +296,9 @@ def confirm(recipe: Recipe, answers: dict[str, str]) -> Recipe:
         step = steps[question.step_id]
         if question.kind == "quantity":
             ingredients[step.ingredient_ids[0]].quantity = Quantity(
-                wording=answer, provenance="cook-confirmed", evidence_ids=[]
+                wording=answer,
+                provenance="reviewer-provided" if recipe.metadata.get("asr") else "cook-confirmed",
+                evidence_ids=[],
             )
         else:
             step.instruction = answer

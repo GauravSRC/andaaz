@@ -30,6 +30,12 @@ def test_missing_judgments_not_perfect():
     assert evaluated["unsupported_quantities"] == 1
     with pytest.raises(ValueError, match="Outside"):
         score(runs["adaptive"], {"step1": Review(interval=[0, 100])})
+    condition = Review(condition_expected=True, condition_recovered=True)
+    with pytest.raises(ValueError, match="Missing stated"):
+        score(runs["adaptive"], {"step1": condition})
+    assert score(runs["transcript"], {"step3": condition})["stated"] == 1
+    with pytest.raises(ValueError, match="Missing visual"):
+        score(runs["transcript"], {"step3": Review(cue_expected=True, cue_recovered=True)})
 
 
 def test_paired_frozen_evaluation_and_duplicate_detection(tmp_path):

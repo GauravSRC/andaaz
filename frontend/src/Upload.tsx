@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { ArrowLeft, Check, Film, LoaderCircle, Trash2, UploadCloud } from 'lucide-react'
 import { api, config } from './api'
-import { clock, stage, type Job } from './model'
+import { clock, stage, techniqueHash, techniqueLabel, type Job } from './model'
 import { ErrorBox, Loading, useApp } from './ui'
 
 type Grant = { url: string; fields: Record<string, string> }
-type Clip = { file: File; url: string; duration: number }
+type Clip = { file: File; url: string; duration: number; licensed: boolean }
 
 function sendFile(grant: Grant, file: File, progress: (percent: number) => void) {
   return new Promise<void>((resolve, reject) => {
@@ -46,7 +46,12 @@ async function inspect(file: File): Promise<Clip> {
       throw Error('Video duration unavailable. Please re-export your clip.')
     if (video.duration > config.maxSeconds)
       throw Error('Trim the video to ' + config.maxSeconds + ' seconds or less and try again.')
-    return { file, duration: video.duration, url }
+    let licensed = false
+    if (file.size === 6833990) {
+      const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', await file.arrayBuffer()))
+      licensed = Array.from(hash, b => b.toString(16).padStart(2, '0')).join('') === techniqueHash
+    }
+    return { file, duration: video.duration, url, licensed }
   } catch (e) {
     URL.revokeObjectURL(url)
     throw e
@@ -164,7 +169,8 @@ export function Upload() {
         <p className="small-text">{demo ? 'Your copy stays on this computer. No recording is sent to an AI provider.'
           : <>Gemini receives transcript text and selected frames. Google may use free-tier inputs and outputs to improve products, including human review. Keep personal or sensitive data out of the clip. <a href="https://aistudio.google.com/docs/terms" target="_blank" rel="noreferrer">Provider terms</a></>}</p>
         <label className="consent"><input type="checkbox" required checked={permission} onChange={e => setPermission(e.target.checked)} />
-          {demo ? 'I agree to process a local demo copy.' :
+          {demo ? 'I agree to process a local demo copy.' : clip?.licensed ?
+            techniqueLabel + ' I authorize processing this cropped CC BY 2.0 excerpt for the pilot.' :
             'I’m 18 or older, have permission from everyone recorded and agree to this processing for the professional pilot.'}
         </label>
       </fieldset>

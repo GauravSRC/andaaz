@@ -60,7 +60,8 @@ def test_gemini_requests_are_separate_and_anchored(tmp_path, context, monkeypatc
             }
         else:
             assert contents[0] == gemini.VISION_PROMPT
-            assert contents[1::2] == [f.id for f in evidence.frames]
+            assert [label.split()[0] for label in contents[1::2]] == [f.id for f in evidence.frames]
+            assert "at 4.000s, gap from previous sample: 2.000s" in contents[3]
             assert contents[2::2] == [b"image"] * 8
             result = {
                 "events": [
@@ -76,6 +77,8 @@ def test_gemini_requests_are_separate_and_anchored(tmp_path, context, monkeypatc
     recipe = Recipe.model_validate(run_stage("match", tmp_path, context))
     assert recipe.steps[1].end < recipe.steps[1].narration_start
     assert recipe.metadata["vision"]["model_versions"] == ["stub"]
+    assert recipe.events[2].ambiguous
+    assert recipe.steps[2].start is None
 
 
 def test_no_keys_or_unverified_tier(context, monkeypatch):
@@ -84,6 +87,14 @@ def test_no_keys_or_unverified_tier(context, monkeypatch):
     monkeypatch.delenv("GEMINI_FREE_TIER_VERIFIED")
     with pytest.raises(PipelineError, match="free tier"):
         gemini.Budget(context)
+
+
+def test_provider_grammar_is_compact_and_local_bounds_are_strict():
+    raw = json.dumps(gemini.provider_schema(gemini.Speech))
+    assert "maxItems" not in raw and "maxLength" not in raw
+    assert "enum" in raw and "required" in raw
+    with pytest.raises(ValueError):
+        gemini.Speech.model_validate({"rows": [{"utterance_id": "a", "facts": []}] * 129})
 
 
 @pytest.mark.parametrize(

@@ -43,9 +43,12 @@ def observe(key, model, contents, schema, tokens):
         "ingredient": "ginger",
         "state": "Ginger spreads.",
         "ambiguous": False,
-        "frame_ids": contents[1::2][1:3],
+        "frame_ids": [contents[3].split()[0]],
     }
-    return json.dumps({"events": [event] if contents[1] == "f000" else []}), "offline"
+    other = dict(event, ingredient="milk", frame_ids=[contents[5].split()[0]])
+    return json.dumps(
+        {"events": [event, other] if contents[1].startswith("f000 ") else []}
+    ), "offline"
 
 
 os.environ.update(GEMINI_API_KEY="stub", GEMINI_FREE_TIER_VERIFIED="true", MAX_FRAMES="8")

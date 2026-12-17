@@ -38,6 +38,56 @@ def test_future_and_negation_not_current(text):
     assert "u1" not in {a.utterance_id for a in compile_recipe(data).alignments}
 
 
+@pytest.mark.parametrize(
+    "other,intent", [("चीनी नहीं डालें", "negated"), ("चीनी बाद में डालेंगे", "future")]
+)
+def test_mixed_actions_stay_in_their_clause(other, intent):
+    data = chai()
+    u = data.utterances[0]
+    u.text = "अदरक डालें, लेकिन " + other + "।"
+    u.facts[0].source_clause = "अदरक डालें"
+    sugar = u.facts[0].model_copy(
+        update={"source_clause": other, "ingredient": "sugar", "intent": intent}
+    )
+    u.facts.append(sugar)
+    first = compile_recipe(data).steps[0]
+    assert "ginger" in first.instruction and first.quote == u.text
+    assert first.prohibitions == ([other] if intent == "negated" else [])
+    sugar.intent = "current"
+    for anchor in ("चीनी", other, None):
+        sugar.source_clause = anchor
+        assert len(compile_recipe(data).steps) == 4
+
+
+@pytest.mark.parametrize("cue", ["जब तक दूध दिखाई नहीं दे", "जब तक रंग गहरा हो जाए"])
+def test_condition_is_not_a_prohibition_or_observation(cue):
+    data = chai()
+    u = data.utterances[2]
+    u.text = cue + ", पकाएँ।"
+    u.facts[0].cue = cue
+    data.events[2].state = "Liquid remains pale."
+    step = compile_recipe(data).steps[2]
+    assert step.cue == cue and step.observed_state == "Liquid remains pale."
+    assert not step.prohibitions and step.quote == u.text
+    assert compile_recipe(data).steps[0].cue is None
+
+
+def test_small_ingredient_aliases_preserve_source_and_distinctions():
+    data = chai()
+    data.utterances[0].facts[0].ingredient = "clarified butter"
+    data.events[0].ingredient = "ghee"
+    recipe = compile_recipe(data)
+    assert recipe.alignments[0].event_id == "v1"
+    assert recipe.ingredients[0].name == "clarified butter"
+    assert recipe.events[0].ingredient == "ghee"
+    data.utterances[0].facts[0].ingredient = "chai"
+    data.events[0].ingredient = "tea"
+    assert compile_recipe(data).alignments[0].event_id == "v1"
+    data.utterances[0].facts[0].ingredient = "black pepper"
+    data.events[0].ingredient = "black salt"
+    assert compile_recipe(data).alignments[0].event_id is None
+
+
 def test_off_camera_and_ambiguous_abstentions():
     data = chai()
     data.events[0].ambiguous = True

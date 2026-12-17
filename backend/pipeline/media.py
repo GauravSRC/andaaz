@@ -113,6 +113,21 @@ def model():
     )
 
 
+def phrases(segment):
+    """Use real word pauses for replay while retaining the original ASR segment."""
+    words = segment.words or []
+    if not words or "".join(w.word for w in words).strip() != segment.text.strip():
+        return [(segment.start, segment.end, segment.text)]
+    cuts = [0] + [i for i in range(1, len(words)) if words[i].start - words[i - 1].end >= 1.2]
+    if len(cuts) == 1:
+        return [(segment.start, segment.end, segment.text)]
+    result = []
+    for i, start in enumerate(cuts):
+        group = words[start : cuts[i + 1] if i + 1 < len(cuts) else len(words)]
+        result.append((group[0].start, group[-1].end, "".join(w.word for w in group)))
+    return result
+
+
 def transcribe(path: Path, info: dict, language: str) -> dict:
     import numpy as np
 
@@ -163,17 +178,21 @@ def transcribe(path: Path, info: dict, language: str) -> dict:
                     ],
                 }
             )
-            utterances.append(
-                Utterance(
-                    id=uid,
-                    source_id=info["source_id"],
-                    start=max(0, s.start),
-                    end=min(s.end, duration),
-                    text=s.text,
-                    language=language,
-                    provenance=f"faster-whisper:small:{REVISION}:cpu:int8",
-                ).model_dump()
-            )
+            parts = phrases(s)
+            for j, (start, end, text) in enumerate(parts, 1):
+                if not text.strip() or min(end, duration) <= max(0, start):
+                    continue
+                utterances.append(
+                    Utterance(
+                        id=uid if len(parts) == 1 else f"{uid}.{j}",
+                        source_id=info["source_id"],
+                        start=max(0, start),
+                        end=min(end, duration),
+                        text=text,
+                        language=language,
+                        provenance=f"faster-whisper:small:{REVISION}:cpu:int8",
+                    ).model_dump()
+                )
     except PipelineError:
         raise
     except Exception:  # noqa: BLE001 - Translate native library errors without logging ASR data.

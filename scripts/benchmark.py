@@ -25,6 +25,17 @@ def benchmark(folder):
             print(f"Input duration {result['duration']:.2f}s")
         if stage == "transcribe":
             print(len(result["utterances"]), "segments")
+            if "--chai-offset" in sys.argv:
+                # For the explicitly dubbed fixture only. Never passed into ASR.
+                targets = [(2.5, "गिलास"), (9, "बर्तन"), (18, "डाल"), (25, "गिलास")]
+                if len(result["utterances"]) != len(targets):
+                    raise ValueError("Unexpected Hindi phrase count")
+                for row, (expected, token) in zip(result["utterances"], targets, strict=True):
+                    print(
+                        f"Anchor {expected}s, observed {row['start']:.2f}s, word present: {token in row['text']}"
+                    )
+                    if token not in row["text"] or abs(row["start"] - expected) > 1:
+                        raise ValueError(f"Review content and timing at {expected}s")
         if stage == "frames":
             print(len(result["frames"]), "frames")
         (folder / f"{stage}.json").write_text(json.dumps(result), encoding="utf-8")

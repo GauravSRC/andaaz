@@ -1,4 +1,9 @@
 /* Library controls and keyboard-accessible disclosure */
+.unlinked { border-top: 1px solid var(--line); padding-top: 18px; margin-top: 18px }
+.unlinked .evidence button[aria-pressed=true] { color: var(--rust); background: var(--soft); outline: 1px solid currentColor }
+.source:has(.unlinked) { position: static }
+.unlinked h3, .unlinked p { margin-block: 5px }
+.unlinked .evidence { margin-bottom: 12px }
 .tools .icon { border: 1px solid var(--line) }
 .tools .icon:hover, .tools .icon[aria-expanded=true] { border-color: var(--muted); background: var(--wash) }
 .heart[aria-pressed=true], .shelf-head .btn[aria-pressed=true] { color: var(--rust); background: var(--soft); border-color: var(--rust) }

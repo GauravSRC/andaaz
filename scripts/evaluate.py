@@ -29,6 +29,8 @@ class Review(BaseModel):
     correct_link: bool | None = None
     cue_expected: bool | None = None
     cue_recovered: bool | None = None
+    condition_expected: bool | None = None
+    condition_recovered: bool | None = None
     supported_quantity: bool | None = None
     supported_instruction: bool | None = None
 
@@ -77,12 +79,17 @@ def score(recipe, reviews):
                 counts["timed"] += 1
         if r.cue_expected and r.cue_recovered is not None:
             if r.cue_recovered and not any(
-                event.id in step.evidence_ids and event.state and event.state == step.cue
+                event.id in step.evidence_ids and event.state and event.state == step.observed_state
                 for event in recipe.events
             ):
                 raise ValueError("Missing visual evidence")
             counts["cue_targets"] += 1
             counts["recovered"] += int(r.cue_recovered)
+        if r.condition_expected and r.condition_recovered is not None:
+            if r.condition_recovered and not (step.cue and step.cue in step.quote):
+                raise ValueError("Missing stated condition")
+            counts["conditions"] += 1
+            counts["stated"] += int(r.condition_recovered)
         if r.supported_quantity is not None:
             if not any(ingredients[k].provenance != "unresolved" for k in step.ingredient_ids):
                 raise ValueError("No asserted amount to assess")
@@ -108,6 +115,7 @@ def metrics(c):
         "abstentions": c["abstained"] if c["steps"] else NA,
         "mean_interval_error_seconds": ratio("error_seconds", "timed"),
         "visual_cue_recovery": ratio("recovered", "cue_targets"),
+        "spoken_condition_recovery": ratio("stated", "conditions"),
         "unsupported_quantity_rate": ratio("unsupported_quantities", "assessed_quantities"),
         "unsupported_instruction_rate": ratio("unsupported_instructions", "assessed_instructions"),
         "mean_processing_seconds": ratio("elapsed", "runs"),

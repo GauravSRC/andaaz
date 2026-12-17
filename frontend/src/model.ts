@@ -14,6 +14,8 @@ export interface Step {
   id: string
   instruction: string
   cue: string | null
+  observed_state?: string | null
+  prohibitions?: string[]
   start: number | null
   end: number | null
   quote: string | null
@@ -26,8 +28,10 @@ export interface Step {
 
 export interface Recipe {
   source_id: string
+  events?: { id: string; action: string; ingredient: string | null; state: string | null;
+    start: number; end: number; ambiguous: boolean }[]
   alignments: { rejection: string | null }[]
-  metadata: { illustrative?: boolean }
+  metadata: { illustrative?: boolean; source_hash?: string }
   version: number
   duration: number
   steps: Step[]
@@ -38,7 +42,7 @@ export interface Recipe {
       wording: string
       value: number | null
       unit: string | null
-      provenance: 'spoken' | 'visible-text' | 'cook-confirmed' | 'unresolved'
+      provenance: 'spoken' | 'visible-text' | 'cook-confirmed' | 'reviewer-provided' | 'unresolved'
       evidence_ids: string[]
     }
   }[]
@@ -57,6 +61,11 @@ export const stage = {
   match: 'Matching words to actions', ready: 'Ready', failed: 'Processing failed',
   cancelled: 'Cancelled', deleting: 'Deletion pending',
 }
+
+// Applies only to this exact face-cropped CC BY derivative. Never sent to a model.
+export const techniqueHash = '405892cef3ee54cfa962eaeecf0b4837b3e1991a06bbc5943b9fc8322f476a9c'
+export const techniqueLabel = 'Licensed cooking footage with added synthetic Hindi narration — demonstration fixture.'
+export const techniqueCredit = 'Making chai in Kumbakonam by Arian Zwegers · CC BY 2.0 · cropped, slowed and dubbed'
 
 export const clock = (s: number) =>
   Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0')

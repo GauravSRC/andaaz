@@ -1,0 +1,20 @@
+[project]
+name = "andaaz"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+  "fastapi", "pydantic>=2.10", "boto3", "mangum", "python-dotenv", "pyjwt[crypto]", "python-multipart"
+]
+
+[project.optional-dependencies]
+media = ["numpy", "opencv-python-headless", "faster-whisper", "google-genai", "huggingface-hub", "httpx", "awslambdaric; sys_platform == 'linux'"]
+[dependency-groups]
+dev = ["pytest","httpx","ruff","uvicorn","pyyaml","boto3[crt]","moto[dynamodb,s3,stepfunctions,ssm]", "pillow"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100

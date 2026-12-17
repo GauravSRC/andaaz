@@ -30,7 +30,15 @@ def test_cloud_contracts():
     template = yaml.load((doctor.ROOT / "infra/template.yaml").read_text(), Loader=yaml.BaseLoader)
     resources = {k: r["Properties"] for k, r in template["Resources"].items()}
     assert resources["Api"]["Handler"] == "backend.api.handler"
+    assert {e["Properties"]["Method"] for e in resources["Api"]["Events"].values()} == {
+        "GET",
+        "POST",
+        "PUT",
+        "DELETE",
+    }
     assert resources["Worker"]["PackageType"] == "Image"
+    assert resources["Worker"]["MemorySize"] == "WorkerMemory"
+    assert template["Parameters"]["WorkerMemory"]["Default"] == "3008"
     assert resources["Client"]["GenerateSecret"] == "false"
     assert resources["Client"]["AllowedOAuthFlows"] == ["code"]
     assert resources["Pool"]["AdminCreateUserConfig"]["AllowAdminCreateUserOnly"] == "true"
@@ -51,7 +59,8 @@ def test_cloud_contracts():
             "attempt.$": "$.attempt",
             "stage": stage,
         }
-        assert node["ResultPath"] == "null"
+        assert "ResultPath" not in node
+        assert node["Catch"][0]["ResultPath"] == "$.failure"
         assert 0 < int(node["Retry"][0]["MaxAttempts"]) <= 5
         assert int(resources["Worker"]["Timeout"]) < int(node["TimeoutSeconds"]) <= 900
         recovery = states[node["Catch"][0]["Next"]]
@@ -164,6 +173,11 @@ def test_parameter_ownership_rotation_and_redaction(capsys):
         "Overwrite": True,
     }
     assert CONFIG["GEMINI_API_KEY"] not in capsys.readouterr().out
+    ssm.get_parameter.return_value["Parameter"]["Value"] = CONFIG["GEMINI_API_KEY"]
+    configure_secrets.verify_match(ssm, CONFIG)
+    with pytest.raises(doctor.Blocked, match="differs"):
+        configure_secrets.verify_match(ssm, {**CONFIG, "GEMINI_API_KEY": "different"})
+    assert CONFIG["GEMINI_API_KEY"] not in capsys.readouterr().out
 
 
 def test_no_credit_or_unverified_provider():
@@ -177,6 +191,31 @@ def test_no_credit_or_unverified_provider():
         doctor.allowance(session, {"AWS_ALLOWANCE_VERIFIED": "false"})
     with pytest.raises(doctor.Blocked, match="free tier"):
         doctor.probe_gemini({"GEMINI_FREE_TIER_VERIFIED": "false"})
+    for enabled in ["true", "", "off"]:
+        with pytest.raises(doctor.Blocked, match="free tier"):
+            deploy.check_provider(
+                session, {"PROCESSING_ENABLED": enabled, "GEMINI_FREE_TIER_VERIFIED": "false"}
+            )
+    deploy.check_provider(session, {"PROCESSING_ENABLED": "false"})
+
+
+def test_strict_readiness_fails_without_session(monkeypatch):
+    monkeypatch.setattr(doctor.shutil, "which", lambda _: None)
+    monkeypatch.setattr(doctor, "authenticated", MagicMock(side_effect=doctor.Blocked("login")))
+    monkeypatch.setattr(doctor.sys, "argv", ["doctor.py", "--strict"])
+    with pytest.raises(doctor.Blocked, match="login"):
+        doctor.main()
+
+
+def test_failed_initial_stack_requires_inspection():
+    cfn = MagicMock()
+    cfn.describe_stacks.return_value = {
+        "Stacks": [{"Tags": doctor.TAGS, "StackStatus": "ROLLBACK_COMPLETE"}]
+    }
+    with pytest.raises(doctor.Blocked, match="Inspect failed"):
+        deploy.apply_stack(cfn, "andaaz-backend", "template.yaml", {})
+    cfn.delete_stack.assert_not_called()
+    cfn.update_stack.assert_not_called()
 
 
 def test_teardown_preview_refuses_unrelated_stacks_and_running_jobs(monkeypatch):

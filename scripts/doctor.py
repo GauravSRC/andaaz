@@ -103,7 +103,7 @@ def probe_gemini(config):
             api_key=config["GEMINI_API_KEY"],
             vertexai=False,
             http_options=types.HttpOptions(
-                timeout=30000, retry_options=types.HttpRetryOptions(attempts=1)
+                timeout=90000, retry_options=types.HttpRetryOptions(attempts=1)
             ),
         ) as client:
             response = client.models.generate_content(
@@ -112,10 +112,15 @@ def probe_gemini(config):
                     "Name this color in one word.",
                     types.Part.from_bytes(data=image.getvalue(), mime_type="image/png"),
                 ],
-                config=types.GenerateContentConfig(max_output_tokens=256),
+                config=types.GenerateContentConfig(
+                    max_output_tokens=256,
+                    thinking_config=types.ThinkingConfig(thinking_level="LOW")
+                    if model == "gemini-4-hydrogen"
+                    else None,
+                ),
             )
-            if not response.text:
-                raise Blocked("Empty Gemini response")
+            if "yellow" not in (response.text or "").lower():
+                raise Blocked("Unexpected Gemini color response")
     except genai.errors.APIError as error:
         raise Blocked(f"Gemini request failed with status {error.code}") from None
     print("Multimodal Gemini probe succeeded for", model)
@@ -146,6 +151,7 @@ def services(session):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--strict", action="store_true", help="Fail if AWS readiness is pending")
     parser.add_argument(
         "--probe-gemini",
         action="store_true",
@@ -174,6 +180,8 @@ def main():
         services(session)
         allowance(session, config)
     except (Blocked, ClientError, BotoCoreError) as error:
+        if args.strict:
+            raise
         print("AWS pending.", brief(error))
 
 

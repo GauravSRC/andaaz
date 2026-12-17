@@ -29,6 +29,7 @@ BACKEND = "andaaz-backend"
 FRONTEND = ROOT / "frontend"
 IMAGE = "andaaz-worker:local"
 LIMITS = {
+    "WorkerMemory": "WORKER_MEMORY_MB",
     "MaxBytes": "MAX_BYTES",
     "MaxSeconds": "MAX_SECONDS",
     "UserDailyLimit": "USER_DAILY_LIMIT",
@@ -68,6 +69,8 @@ def apply_stack(cfn, name, template, params):
         "Capabilities": ["CAPABILITY_IAM", "CAPABILITY_AUTO_EXPAND"],
     }
     current = stack(cfn, name)
+    if current and current["StackStatus"] == "ROLLBACK_COMPLETE":
+        raise Blocked("Inspect failed initial stack events and retained resources for " + name)
     action = "update" if current else "create"
     print(f"CloudFormation {action} {name}")
     try:
@@ -394,18 +397,27 @@ def maintenance(config, disable):
         raise Blocked("Hosting stack missing")
     smoke(
         runtime_config(
-            outputs(foundation), outputs(current), {v: params[k] for k, v in LIMITS.items()}
+            outputs(foundation),
+            outputs(current),
+            {v: params[k] for k, v in LIMITS.items() if k in params},
         )
     )
+
+
+def check_provider(session, config):
+    if config["PROCESSING_ENABLED"] == "false":
+        print("Publishing with upload and processing paused on both Lambdas.")
+        return
+    if config["GEMINI_FREE_TIER_VERIFIED"].lower() != "true":
+        raise Blocked("Verify Gemini free tier before deployment")
+    if not parameter_exists(session.client("ssm")):
+        raise Blocked("Run python scripts/configure_secrets.py first")
 
 
 def deploy(config):
     session = authenticated(config)
     allowance(session, config)
-    if config["GEMINI_FREE_TIER_VERIFIED"].lower() != "true":
-        raise Blocked("Verify Gemini free tier before deployment")
-    if not parameter_exists(session.client("ssm")):
-        raise Blocked("Run python scripts/configure_secrets.py first")
+    check_provider(session, config)
     params = {k: config[v] for k, v in LIMITS.items()}
     cfn = session.client("cloudformation")
     existing = stack(cfn, BACKEND) or {}

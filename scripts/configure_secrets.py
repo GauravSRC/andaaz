@@ -1,6 +1,7 @@
 """Transfer one project-owned Standard SecureString. Never log parameter data."""
 
 import argparse
+import hmac
 
 if __name__ == "__main__":
     import bootstrap  # noqa: F401
@@ -32,14 +33,31 @@ def configure(ssm, config, rotate=False):
     print("Stored project SecureString.")
 
 
+def verify_match(ssm, config):
+    if not parameter_exists(ssm):
+        raise Blocked("Missing project SecureString")
+    value = ssm.get_parameter(Name=PARAMETER, WithDecryption=True)["Parameter"]["Value"]
+    if not config["GEMINI_API_KEY"] or not hmac.compare_digest(value, config["GEMINI_API_KEY"]):
+        raise Blocked("SecureString differs from the local key. Verify before rotation")
+    print("Tagged SecureString matches the configured local key.")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--rotate", action="store_true")
+    parser.add_argument(
+        "--verify-match",
+        action="store_true",
+        help="Compare with .env in memory after configuration",
+    )
     args = parser.parse_args()
     config = settings()
     session = authenticated(config)
     allowance(session, config)
-    configure(session.client("ssm"), config, args.rotate)
+    ssm = session.client("ssm")
+    configure(ssm, config, args.rotate)
+    if args.verify_match:
+        verify_match(ssm, config)
 
 
 if __name__ == "__main__":

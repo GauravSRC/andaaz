@@ -11,6 +11,7 @@ Parameters:
   ArtifactBucket: {Type: String}
   ApiKeyPath: {Type: String, AllowedPattern: 'api/[0-9a-f]{64}\.zip'}
   WorkerImage: {Type: String}
+  WorkerMemory: {Type: Number, Default: 3008, MinValue: 2048, MaxValue: 4096}
   Model: {Type: String, AllowedPattern: 'gemini-[A-Za-z0-9.\-]+'}
   Processing: {Type: String, Default: 'true', AllowedValues: ['true', 'false']}
   UserDailyLimit: {Type: Number, Default: 3, MinValue: 1, MaxValue: 10}
@@ -208,12 +209,31 @@ Resources:
           USER_POOL_ID: !Ref Pool
           CLIENT_ID: !Ref Client
       Events:
-        Requests:
+        # Leave OPTIONS unmatched for the HTTP API's exact-origin CORS responder.
+        Read:
           Type: HttpApi
           Properties:
             ApiId: !Ref Http
             Path: /api/{proxy+}
-            Method: ANY
+            Method: GET
+        Create:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Http
+            Path: /api/{proxy+}
+            Method: POST
+        Edit:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Http
+            Path: /api/{proxy+}
+            Method: PUT
+        Remove:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Http
+            Path: /api/{proxy+}
+            Method: DELETE
   WorkerRole:
     Type: AWS::IAM::Role
     Properties:
@@ -252,7 +272,7 @@ Resources:
       PackageType: Image
       ImageUri: !Ref WorkerImage
       Timeout: 840
-      MemorySize: 4096
+      MemorySize: !Ref WorkerMemory
       EphemeralStorage: {Size: 2048}
       ReservedConcurrentExecutions: !If [Reserve, 2, !Ref 'AWS::NoValue']
       Environment:
@@ -299,7 +319,6 @@ Resources:
             Type: Task
             Resource: !GetAtt Worker.Arn
             Parameters: {job_id.$: '$.job_id', attempt.$: '$.attempt', stage: validate}
-            ResultPath: null
             TimeoutSeconds: 855
             Retry:
               - ErrorEquals: [Lambda.TooManyRequestsException, Lambda.ServiceException, Lambda.SdkClientException, Lambda.AWSLambdaException]
@@ -307,13 +326,12 @@ Resources:
                 MaxAttempts: 4
                 BackoffRate: 2
             Catch:
-              - {ErrorEquals: [States.ALL], ResultPath: null, Next: RecordFailure}
+              - {ErrorEquals: [States.ALL], ResultPath: '$.failure', Next: RecordFailure}
             Next: Transcribe
           Transcribe:
             Type: Task
             Resource: !GetAtt Worker.Arn
             Parameters: {job_id.$: '$.job_id', attempt.$: '$.attempt', stage: transcribe}
-            ResultPath: null
             TimeoutSeconds: 855
             Retry:
               - ErrorEquals: [Lambda.TooManyRequestsException, Lambda.ServiceException, Lambda.SdkClientException, Lambda.AWSLambdaException]
@@ -321,13 +339,12 @@ Resources:
                 MaxAttempts: 4
                 BackoffRate: 2
             Catch:
-              - {ErrorEquals: [States.ALL], ResultPath: null, Next: RecordFailure}
+              - {ErrorEquals: [States.ALL], ResultPath: '$.failure', Next: RecordFailure}
             Next: Frames
           Frames:
             Type: Task
             Resource: !GetAtt Worker.Arn
             Parameters: {job_id.$: '$.job_id', attempt.$: '$.attempt', stage: frames}
-            ResultPath: null
             TimeoutSeconds: 855
             Retry:
               - ErrorEquals: [Lambda.TooManyRequestsException, Lambda.ServiceException, Lambda.SdkClientException, Lambda.AWSLambdaException]
@@ -335,13 +352,12 @@ Resources:
                 MaxAttempts: 4
                 BackoffRate: 2
             Catch:
-              - {ErrorEquals: [States.ALL], ResultPath: null, Next: RecordFailure}
+              - {ErrorEquals: [States.ALL], ResultPath: '$.failure', Next: RecordFailure}
             Next: Speech
           Speech:
             Type: Task
             Resource: !GetAtt Worker.Arn
             Parameters: {job_id.$: '$.job_id', attempt.$: '$.attempt', stage: speech}
-            ResultPath: null
             TimeoutSeconds: 855
             Retry:
               - ErrorEquals: [Lambda.TooManyRequestsException, Lambda.ServiceException, Lambda.SdkClientException, Lambda.AWSLambdaException]
@@ -349,13 +365,12 @@ Resources:
                 MaxAttempts: 4
                 BackoffRate: 2
             Catch:
-              - {ErrorEquals: [States.ALL], ResultPath: null, Next: RecordFailure}
+              - {ErrorEquals: [States.ALL], ResultPath: '$.failure', Next: RecordFailure}
             Next: Vision
           Vision:
             Type: Task
             Resource: !GetAtt Worker.Arn
             Parameters: {job_id.$: '$.job_id', attempt.$: '$.attempt', stage: vision}
-            ResultPath: null
             TimeoutSeconds: 855
             Retry:
               - ErrorEquals: [Lambda.TooManyRequestsException, Lambda.ServiceException, Lambda.SdkClientException, Lambda.AWSLambdaException]
@@ -363,13 +378,12 @@ Resources:
                 MaxAttempts: 4
                 BackoffRate: 2
             Catch:
-              - {ErrorEquals: [States.ALL], ResultPath: null, Next: RecordFailure}
+              - {ErrorEquals: [States.ALL], ResultPath: '$.failure', Next: RecordFailure}
             Next: Match
           Match:
             Type: Task
             Resource: !GetAtt Worker.Arn
             Parameters: {job_id.$: '$.job_id', attempt.$: '$.attempt', stage: match}
-            ResultPath: null
             TimeoutSeconds: 855
             Retry:
               - ErrorEquals: [Lambda.TooManyRequestsException, Lambda.ServiceException, Lambda.SdkClientException, Lambda.AWSLambdaException]
@@ -377,13 +391,12 @@ Resources:
                 MaxAttempts: 4
                 BackoffRate: 2
             Catch:
-              - {ErrorEquals: [States.ALL], ResultPath: null, Next: RecordFailure}
+              - {ErrorEquals: [States.ALL], ResultPath: '$.failure', Next: RecordFailure}
             End: true
           RecordFailure:
             Type: Task
             Resource: !GetAtt Worker.Arn
             Parameters: {job_id.$: '$.job_id', attempt.$: '$.attempt', stage: failed}
-            ResultPath: null
             TimeoutSeconds: 855
             Retry:
               - ErrorEquals: [Lambda.TooManyRequestsException, Lambda.ServiceException, Lambda.SdkClientException, Lambda.AWSLambdaException]
